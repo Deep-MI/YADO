@@ -1,0 +1,64 @@
+data:
+  dataset: ../data/denoise/oasis-3_train_sorted.json
+  data_dir: ../data/denoise/conformed_oasis-3_native
+  batch_size: 96  # TODO distribute via DDP and grad accumulation
+  img_size:
+  - 224
+  - 224
+  crop_to_brain_margin:
+  - 10
+  - 10
+  - 10
+  slice_thickness: 5
+  cache: processes
+  num_workers: 8  # TODO
+  target_sequence: t1_tar
+  guidance_sequences:
+  - t1_src
+  - t2
+  subset_train: 100000
+  subset_val: 1000000
+  random_slicing_direction: true
+model:
+  unet:
+    spatial_dims: 2
+    in_channels: 15
+    out_channels: 1
+    num_res_blocks: 1
+    num_channels:
+    - 256
+    - 256
+    - 512
+    - 512
+    - 1024
+    attention_levels:
+    - false
+    - false
+    - true
+    - true
+    - true
+    norm_num_groups: 32
+    num_head_channels: 128
+    transformer_num_layers: 1
+    use_flash_attention: true
+  loss: l2
+  thick_target: false
+  adj_slice_dropout_p: 0.0
+  train_noise_sched:
+    prediction_type: v_prediction
+    num_train_timesteps: 1000
+    schedule: cosine_poly
+    order: 0.5
+  num_inference_steps: ${model.train_noise_sched.num_train_timesteps}
+trainer:
+  val_interval: 200
+  n_epochs: 10000
+  dtype: float16
+  num_val_samples: 64
+  val_cache_path: ../data/cache/denoise/oasis_64
+  show_progress_bar: 1
+  checkpoint_interval: 2000
+  lr: 0.0001
+  ema_beta: 0.999
+  weighting: brain
+  gradient_accumulation_steps: 1  # TODO

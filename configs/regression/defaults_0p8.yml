@@ -1,0 +1,9 @@
+data:
+  batch_size: 96  # reduce accordingly
+  img_size:  # assuming 0.8 mm
+  - 288
+  - 288
+  crop_to_brain_margin:
+  - 10
+  - 10
+  - 10
