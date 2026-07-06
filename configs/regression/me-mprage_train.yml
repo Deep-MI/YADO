@@ -1,0 +1,41 @@
+# Configuration for YADO pN2N training on ME-MPRAGE data
+data:
+  dataset: "../HCP-A/hcp_a_all_echo_norm_train.json"
+  data_dir: "../data/HCP-A/conformed_0p8mm"
+  img_size:
+  - 288
+  - 288
+  crop_to_brain_margin:
+  - 10
+  - 10
+  - 10
+  target_sequence: "t1_e4"  # Note that is arbitrary for multi-echo training, actually we predict ~E[avg(e1,e2,e3,e4)]
+  guidance_sequences:       # however, it determines which translation is validated
+  - "t1_e1"
+  - "t1_e2"
+  - "t1_e3"
+  - "t2"
+  random_slicing_direction: true
+model:
+  unet:
+    spatial_dims: 2
+    in_channels: 10     # 5 for RMS-combined T1 echoes, 5 for T2w guidance
+    out_channels: 1
+    num_res_blocks: 1
+    num_channels:
+    - 256
+    - 256
+    - 512
+    - 512
+    - 1024
+trainer:
+  num_val_samples: 64
+  val_cache_path: "../data/cache/denoise/highRes_HCP_all_echos"
+  alternate_target: "aggregate_echos"     # randomly split echos in 1 target and 3 inputs (RMS averaged)
+  optimizer:
+    which: "AdamW"
+    init_args:
+      lr: 1e-4
+      betas: [ 0.9, 0.999 ]
+      weight_decay: 0.001
+      eps: 1e-4

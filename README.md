@@ -1,0 +1,151 @@
+# YADO denoiser
+This is the official implementation of YADO, a denoiser for **real-world** brain MR images,
+as described in the paper:
+[Rethinking Real-World MRI Denoising: Learning from Physical Noise](https://srassmann.github.io/assets/files/2026_ECCV_YADO.pdf) (preprint, to be presented at ECCV 2026).
+
+Our main contributions are: 
+ 1. We introduce, *physical* Noise2Noise (*pN2N*) training leveraing real pairs of acquisition for denoiser training. 
+ 2. We genenerlize pN2N to single-noisy datasets via generating pairs from a *re-noising* (ReN) diffusion model, introducing as *ReN2N*.
+ 3. We introduce guidance (g) from co-acquired contrasts to improve denoising performance.
+
+YADO shows SOTA performance over 17 baselines in a comprehensive (14 test conditions, T1w/T2w/FLAIR, >650 participants) evaluation on real-world brain MR images.
+
+![Paper main figure](resources/main_figure.png)
+
+This code heavily builds on [YODA](github.com/Deep-MI/YODA) and uses the [MONAI](https://monai.io/) framework.
+
+## Model zoo
+
+The weights are available at [zenodo](https://zenodo.org/record/21065203).
+
+<details>
+  <summary> YADO denoiser model zoo </summary>
+    <a name="model_zoo"></a>
+
+| Checkpoint                  | Denoised <br/> Contrast | Resolution   | Training <br/> Dataset | Guidance <br/> Contrast(s) | Comment                         |
+|-----------------------------|--------------------|--------------|------------------------|----------------------------|---------------------------------|
+| oasis_t1w_1p0_g-pN2N        | T1w                | 1.0 mm       | OASIS-3                | T2w                        | -                               |
+| oasis_t1w_1p0_u-pN2N        | T1w                | 1.0 mm       | OASIS-3                | -                          | -                               |
+| oasis_t1w_1p0_g-ReN2N       | T1w                | 1.0 mm       | OASIS-3 (ReN)          | T2w                        | -                               |
+| oasis_t1w_1p0_u-ReN2N       | T1w                | 1.0 mm       | OASIS-3 (ReN)          | -                          | -                               |
+| hcp_t1w_0p8_g-pN2N          | T1w                | 0.8 mm       | HCP                    | T2w                        | -                               |
+| hcp_t1w_0p8_u-pN2N          | T1w                | 0.8 mm       | HCP                    | -                          | -                               |
+| hcp_t1w_0p8_g-ReN2N         | T1w                | 0.8 mm       | HCP (ReN)              | T2w                        | -                               |
+| hcp_t1w_0p8_u-ReN2N         | T1w                | 0.8 mm       | HCP (ReN)              | -                          | -                               |
+| rs_t2w_0p8_g-pN2N           | T2w                | 0.8 mm       | RS                     | T1w                        | -                               |
+| rs_t2w_0p8_u-pN2N           | T2w                | 0.8 mm       | RS                     | -                          | -                               |
+| rs_t2w_0p8_g-ReN2N          | T2w                | 0.8 mm       | RS (ReN)               | T1w                        | -                               |
+| rs_t2w_0p8_g-ReN2N+unpaired | T2w                | 0.8 mm       | RS (ReN)               | T1w                        | 300 additional <br/> ReN images |
+| rs_t2w_0p8_u-ReN2N          | T2w                | 0.8 mm       | RS (ReN)               | -                          | -                               |
+| rs_flair_0p8_g-pN2N         | FLAIR              | 0.8 mm       | RS                     | T1w,T2w                    | -                               |
+| rs_flair_0p8_u-pN2N         | FLAIR              | 0.8 mm       | RS                     | -                          | -                               |
+| rs_flair_0p8_g-ReN2N        | FLAIR              | 0.8 mm       | RS (ReN)               | T1w,T2w                    | -                               |
+| rs_flair_0p8_u-ReN2N        | FLAIR              | 0.8 mm       | RS (ReN)               | -                          | -                               |
+
+</details>
+
+
+<details>
+  <summary> YODA Renoiser (ReN) model zoo </summary>
+    <a name="model_zoo"></a>
+
+| Checkpoint       | Denoised  <br/>  Contrast | Resolution   | Training  <br/>  Dataset | Guidance <br/>  Contrast(s) | Comment   |
+|------------------|--------------------|--------------|-------------------|---------------------|-----------|
+| rs_t1w_0p8_ReN   | T1w                | 0.8 mm       | RS                | T2w                 | -         |
+| rs_t1w_1p0_ReN   | T1w                | 1.0 mm       | RS                | T2w                 | -         |
+| rs_t1w_1p0_uReN  | T1w                | 1.0 mm       | RS                | -                   | -         |
+| rs_t2w_0p8_ReN   | T2w                | 0.8 mm       | RS                | T1w                 | -         |
+| rs_flair_0p8_ReN | FLAIR              | 0.8 mm       | RS                | T1w,T2w             | -         |
+
+</details>
+
+
+
+## TLDR: Run the wrapper
+From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will conform inputs and run prediction):
+
+```bash
+python wrapper.py \
+  -r output/<RUN_NAME> \
+  -c ckpt/last.pth \
+  -o /path/to/save/pred.nii.gz \
+  /path/to/noisy.nii.gz /path/to/guidance_1.nii.gz /path/to/guidance_2.nii.gz \
+  --mask /path/to/mask.nii.gz
+```
+
+Notes:
+- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth` (or manually define with `-c` flag).
+- Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
+  - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
+  faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
+- `--mask` is optional; if omitted, the wrapper builds a dummy center mask based on `config.data.img_size`.
+
+A conceptual dataset JSON is provided in `[example_ds.json](configs/example_ds.json)`.
+
+See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity). 
+
+Note that YADO, per default, crops to the center/brain mask of the images and only outputs the predicted region.
+Thus, the output might have a different shape than in the input, which is accounted for the nifti header (i.e. in reasonable viewers like Freeview the prediction will be at the right location).
+
+Also, YADO is trained to run on any (cubic interpolated) image in arbitrary spaces. 
+Thus, it makes sense to YADO denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps.
+
+## Dependencies
+We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
+and [singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images.
+
+See [requirements.txt](requirements.txt) to build your own environment.
+
+## Denoiser Training
+Training uses the same general dataset-json + config-driven training setup as inference.
+```bash
+torchrun --nproc_per_node 8 train/train_yado.py -n <RUN_NAME> \
+  <CONFIG.yml> --data.batch_size 6 --trainer.gradient_accumulation_steps 2  # more --args
+```
+The default config defining all options is provided in [`configs/regression/defaults.yml`](configs/regression/defaults.yml).
+
+See [`bash/oasis_t1_gYADO.sh`](bash/oasis_t1_gYADO.sh), [`bash/hcp_t1_uYADO_ME-mprage.sh`](bash/hcp_t1_uYADO_ME-mprage.sh), ... for example training scripts.
+
+Expected dataset JSON / keys (as in the script):
+- `target_sequence: "t1_tar"`
+- `guidance_sequences: ["t1_src", "t2"]`
+
+
+## Renoiser Training
+Renoiser training is similar to the above, but with a different entrypoint and config:
+```bash
+torchrun --nproc_per_node 8 train/train_dm.py -n <RUN_NAME> \
+ <CONFIG.yml> --data.batch_size 6 --trainer.gradient_accumulation_steps 2
+```
+The default config defining all options is provided in [`configs/dm/defaults.yml`](configs/dm/defaults.yml).
+
+See [`bash/rs_t1_renoising_dm.sh`](bash/rs_t1_renoising_dm.sh) for an example training script.
+
+Inference can be parallelized via e.g. SLURM as demonstrated in [`bash/ReN_inference_oasis.sh`](bash/ReN_inference_oasis.sh).
+
+
+
+
+## Citations
+
+Main YADO paper:
+```bibtex
+@inproceedings{rassmann2026rethinking,
+  title={{R}ethinking {R}eal-{W}orld {MRI} {D}enoising: {L}earning from {P}hysical {N}oise},
+  author={Rassmann, Sebastian and K{\"u}gler, David and Brunheim, Sascha and Ehses Philipp and Reuter, Martin},
+  booktitle={ECCV},
+  year={2026}
+}
+```
+
+
+YODA paper:
+```bibtex
+@article{rassmann2026regression,
+  title={Regression is all you need for {M}edical {I}mage {T}ranslation},
+  author={Rassmann, Sebastian and K{\"u}gler, David and Ewert, Christian and Reuter, Martin},
+  journal={IEEE Transactions on Medical Imaging},
+  year={2026},
+  publisher={IEEE}
+}
+```
