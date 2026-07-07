@@ -5,7 +5,9 @@
       "subject_ID": "subj_0000",
       "t1_src": "subj_0000/T1_RMS.nii.gz",
       "t2": "subj_0000/T2_caipi.nii.gz",
-      "mask": "subj_0000/mask.nii.gz"
+      "mask": "subj_0000/mask.nii.gz",
+      "t1_tar" : "subj_0000/T1_repeat.nii.gz",
+      "_comment" : "'t1_tar' is optional, you can also replace with a dummy file"
     }
   ]
 }
