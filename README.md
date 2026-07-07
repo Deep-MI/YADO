@@ -62,7 +62,7 @@ The weights are available at [zenodo](https://zenodo.org/record/21065203).
 
 
 ## TLDR: Run the wrapper
-From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will conform inputs and run prediction):
+From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and  run prediction):
 
 ```bash
 python wrapper.py \
@@ -80,15 +80,13 @@ Notes:
   faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
 - `--mask` is optional; if omitted, the wrapper builds a dummy center mask based on `config.data.img_size`.
 
-A conceptual dataset JSON is provided in `[example_ds.json](configs/example_ds.json)`.
-
 See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity). 
 
 Note that YADO, per default, crops to the center/brain mask of the images and only outputs the predicted region.
 Thus, the output might have a different shape than in the input, which is accounted for the nifti header (i.e. in reasonable viewers like Freeview the prediction will be at the right location).
 
-Also, YADO is trained to run on any (cubic interpolated) image in arbitrary spaces. 
-Thus, it makes sense to YADO denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps.
+Also, YADO is trained to run on any (**cubic** interpolated) image in arbitrary spaces. 
+Thus, it makes sense to YADO denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps after denoising.
 
 ## Dependencies
 We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
@@ -103,6 +101,10 @@ torchrun --nproc_per_node 8 train/train_yado.py -n <RUN_NAME> \
   <CONFIG.yml> --data.batch_size 6 --trainer.gradient_accumulation_steps 2  # more --args
 ```
 The default config defining all options is provided in [`configs/regression/defaults.yml`](configs/regression/defaults.yml).
+
+A conceptual dataset JSON (both training and batch inference) is provided in `[example_ds.json](configs/example_ds.json)`.
+See [YODA](`github.com/deep-mi/yoda`) for details on (regular) batch inference. 
+
 
 See [`bash/oasis_t1_gYADO.sh`](bash/oasis_t1_gYADO.sh), [`bash/hcp_t1_uYADO_ME-mprage.sh`](bash/hcp_t1_uYADO_ME-mprage.sh), ... for example training scripts.
 
