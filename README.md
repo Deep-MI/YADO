@@ -1,4 +1,10 @@
 # YADO denoiser
+
+[![Paper](https://img.shields.io/badge/Paper-ECCV%202026-blue)](https://srassmann.github.io/assets/files/2026_ECCV_YADO.pdf)
+[![Video](https://img.shields.io/badge/Video-YouTube-red?logo=youtube)](https://www.youtube.com/watch?v=GEksuFJf2qw)
+[![Project Page](https://img.shields.io/badge/Project-Page-green)](https://srassmann.github.io/papers/yado/)
+
+
 This is the official implementation of YADO, a denoiser for **real-world** brain MR images,
 as described in the paper:
 [Rethinking Real-World MRI Denoising: Learning from Physical Noise](https://srassmann.github.io/assets/files/2026_ECCV_YADO.pdf) (preprint, to be presented at ECCV 2026).
@@ -18,29 +24,35 @@ This code heavily builds on [YODA](github.com/Deep-MI/YODA) and uses the [MONAI]
 
 The weights are available at [zenodo](https://zenodo.org/record/21065203).
 
+> **Model recommendation:** Choose by **contrast** first, then use the (best-)**matching resolution** available. Always use guided (`g-*`) models when corresponding co-acquired contrast is available and a high resolution.
+> At test time prefer **ReN2N** over **pN2N** as we have consistently seen better generalization, unless your data matches the protocol of the respective training dataset.
+>
+> **Note:** Just try out it out! We were ourselves surprised to see how well YADO generalizes, e.g. on [Tumor data (incl contrast-enhances T1w)](https://srassmann.github.io/papers/yado/#ood).
+> or when applying the [HCP-A (u-ReN2N; 3T ME-MPRAGE @ 0.8 mm) to 7T MP2RAGE @ 7T](https://srassmann.github.io/papers/yado/#ood).
+
 <details>
   <summary> YADO denoiser model zoo </summary>
     <a name="model_zoo"></a>
 
-| Checkpoint                  | Denoised <br/> Contrast | Resolution   | Training <br/> Dataset | Guidance <br/> Contrast(s) | Comment                         |
-|-----------------------------|--------------------|--------------|------------------------|----------------------------|---------------------------------|
-| oasis_t1w_1p0_g-pN2N        | T1w                | 1.0 mm       | OASIS-3                | T2w                        | -                               |
-| oasis_t1w_1p0_u-pN2N        | T1w                | 1.0 mm       | OASIS-3                | -                          | -                               |
-| oasis_t1w_1p0_g-ReN2N       | T1w                | 1.0 mm       | OASIS-3 (ReN)          | T2w                        | -                               |
-| oasis_t1w_1p0_u-ReN2N       | T1w                | 1.0 mm       | OASIS-3 (ReN)          | -                          | -                               |
-| hcp_t1w_0p8_g-pN2N          | T1w                | 0.8 mm       | HCP                    | T2w                        | -                               |
-| hcp_t1w_0p8_u-pN2N          | T1w                | 0.8 mm       | HCP                    | -                          | -                               |
-| hcp_t1w_0p8_g-ReN2N         | T1w                | 0.8 mm       | HCP (ReN)              | T2w                        | -                               |
-| hcp_t1w_0p8_u-ReN2N         | T1w                | 0.8 mm       | HCP (ReN)              | -                          | -                               |
-| rs_t2w_0p8_g-pN2N           | T2w                | 0.8 mm       | RS                     | T1w                        | -                               |
-| rs_t2w_0p8_u-pN2N           | T2w                | 0.8 mm       | RS                     | -                          | -                               |
-| rs_t2w_0p8_g-ReN2N          | T2w                | 0.8 mm       | RS (ReN)               | T1w                        | -                               |
-| rs_t2w_0p8_g-ReN2N+unpaired | T2w                | 0.8 mm       | RS (ReN)               | T1w                        | 300 additional <br/> ReN images |
-| rs_t2w_0p8_u-ReN2N          | T2w                | 0.8 mm       | RS (ReN)               | -                          | -                               |
-| rs_flair_0p8_g-pN2N         | FLAIR              | 0.8 mm       | RS                     | T1w,T2w                    | -                               |
-| rs_flair_0p8_u-pN2N         | FLAIR              | 0.8 mm       | RS                     | -                          | -                               |
-| rs_flair_0p8_g-ReN2N        | FLAIR              | 0.8 mm       | RS (ReN)               | T1w,T2w                    | -                               |
-| rs_flair_0p8_u-ReN2N        | FLAIR              | 0.8 mm       | RS (ReN)               | -                          | -                               |
+| Checkpoint | Denoised <br/> Contrast | Resolution | Training <br/> Dataset | Guidance <br/> Contrast(s) | Comment |
+|---|---|---|---|---|---|
+| [oasis_t1w_1p0_g-pN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_g-pN2N.zip) | T1w | 1.0 mm | OASIS-3 | T2w | - |
+| [oasis_t1w_1p0_u-pN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_u-pN2N.zip) | T1w | 1.0 mm | OASIS-3 | - | - |
+| [oasis_t1w_1p0_g-ReN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_g-ReN2N.zip) | T1w | 1.0 mm | OASIS-3 (ReN) | T2w | - |
+| [oasis_t1w_1p0_u-ReN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_u-ReN2N.zip) | T1w | 1.0 mm | OASIS-3 (ReN) | - | - |
+| [hcp_t1w_0p8_g-pN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_g-pN2N.zip) | T1w | 0.8 mm | HCP-A | T2w | - |
+| [hcp_t1w_0p8_u-pN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_u-pN2N.zip) | T1w | 0.8 mm | HCP-A | - | - |
+| [hcp_t1w_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_g-ReN2N.zip) | T1w | 0.8 mm | HCP-A (ReN) | T2w | - |
+| [hcp_t1w_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_u-ReN2N.zip) | T1w | 0.8 mm | HCP-A (ReN) | - | - |
+| [rs_t2w_0p8_g-pN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-pN2N.zip) | T2w | 0.8 mm | RS | T1w | - |
+| [rs_t2w_0p8_u-pN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_u-pN2N.zip) | T2w | 0.8 mm | RS | - | - |
+| [rs_t2w_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-ReN2N.zip) | T2w | 0.8 mm | RS (ReN) | T1w | - |
+| [rs_t2w_0p8_g-ReN2N+unpaired](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-ReN2N%2Bunpaired.zip) | T2w | 0.8 mm | RS (ReN) | T1w | 300 additional <br/> ReN images |
+| [rs_t2w_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_u-ReN2N.zip) | T2w | 0.8 mm | RS (ReN) | - | - |
+| [rs_flair_0p8_g-pN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_g-pN2N.zip) | FLAIR | 0.8 mm | RS | T1w,T2w | - |
+| [rs_flair_0p8_u-pN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_u-pN2N.zip) | FLAIR | 0.8 mm | RS | - | - |
+| [rs_flair_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_g-ReN2N.zip) | FLAIR | 0.8 mm | RS (ReN) | T1w,T2w | - |
+| [rs_flair_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_u-ReN2N.zip) | FLAIR | 0.8 mm | RS (ReN) | - | - |
 
 </details>
 
