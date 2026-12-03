@@ -79,14 +79,14 @@ From the repo root, run single-subject denoising with the `wrapper.py` entrypoin
 ```bash
 python wrapper.py \
   -r output/<RUN_NAME> \
-  -c ckpt/last.pth \
+  --checkpoint ckpt/last.pth \
   -o /path/to/save/pred.nii.gz \
   /path/to/noisy.nii.gz /path/to/guidance_1.nii.gz /path/to/guidance_2.nii.gz \
   --mask /path/to/mask.nii.gz
 ```
 
 Notes:
-- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth` (or manually define with `-c` flag).
+- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth` (a different checkpoint can be set with the `--checkpoint` flag).
 - Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
   - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
   faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))

@@ -11,7 +11,7 @@ import numpy as np
 from scripts.preprocessing.conform import conform
 
 # usage:
-# python predict/wrapper.py -r </path/to/run> -c </path/to/specific/ckpt.pth> \
+# python wrapper.py -r </path/to/run> --checkpoint </path/to/specific/ckpt.pth> \
 #     -o </path/to/save/predictions or .../prediction/filename.nii.gz> \
 #     <input nii files>  --config </path/to/config.json (optional)> \
 #     --mask </path/to/mask.nii.gz (optional)>
@@ -22,7 +22,7 @@ from scripts.preprocessing.conform import conform
 # run directory structure is as follows:
 # ├── path/to/run       # set via -r/--run
 # │   ├── config.yml    # has to exists here
-# │   └── ckpt/last.pth # configurable via -c/--checkpoint
+# │   └── ckpt/last.pth # configurable via --checkpoint
 
 parser = argparse.ArgumentParser(
     description="Wrapper for YODA (translation) / YADO (denoising) prediction"
