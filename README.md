@@ -9,6 +9,8 @@ This is the official implementation of YADO, a denoiser for **real-world** brain
 as described in the paper:
 [Rethinking Real-World MRI Denoising: Learning from Physical Noise](https://srassmann.github.io/assets/files/2026_ECCV_YADO.pdf) (preprint, to be presented at ECCV 2026).
 
+## Contributions
+
 Our main contributions are: 
  1. We introduce, *physical* Noise2Noise (*pN2N*) training leveraing real pairs of acquisition for denoiser training. 
  2. We genenerlize pN2N to single-noisy datasets via generating pairs from a *re-noising* (ReN) diffusion model, introducing as *ReN2N*.
@@ -19,6 +21,41 @@ YADO shows SOTA performance over 17 baselines in a comprehensive (14 test condit
 ![Paper main figure](resources/main_figure.png)
 
 This code heavily builds on [YODA](github.com/Deep-MI/YODA) and uses the [MONAI](https://monai.io/) framework.
+
+## Inference
+
+### Installation
+We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
+and [singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images.
+
+See [requirements.txt](requirements.txt) to build your own environment.
+
+### Usage
+From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and  run prediction):
+
+```bash
+python wrapper.py \
+  -r output/<RUN_NAME> \
+  --checkpoint ckpt/last.pth \
+  -o /path/to/save/pred.nii.gz \
+  /path/to/noisy.nii.gz /path/to/guidance_1.nii.gz /path/to/guidance_2.nii.gz \
+  --mask /path/to/mask.nii.gz
+```
+
+Notes:
+- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth` (a different checkpoint can be set with the `--checkpoint` flag).
+- Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
+  - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
+  faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
+- `--mask` is optional; if omitted, the wrapper builds a dummy center mask based on `config.data.img_size`.
+
+See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity). 
+
+Note that YADO, per default, crops to the center/brain mask of the images and only outputs the predicted region.
+Thus, the output might have a different shape than in the input, which is accounted for the nifti header (i.e. in reasonable viewers like Freeview the prediction will be at the right location).
+
+Also, YADO is trained to run on any (**cubic** interpolated) image in arbitrary spaces. 
+Thus, it makes sense to YADO denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps after denoising.
 
 ## Model zoo
 
@@ -73,40 +110,9 @@ The weights are available at [zenodo](https://zenodo.org/record/21065203).
 
 
 
-## TLDR: Run the wrapper
-From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and  run prediction):
+## Training
 
-```bash
-python wrapper.py \
-  -r output/<RUN_NAME> \
-  --checkpoint ckpt/last.pth \
-  -o /path/to/save/pred.nii.gz \
-  /path/to/noisy.nii.gz /path/to/guidance_1.nii.gz /path/to/guidance_2.nii.gz \
-  --mask /path/to/mask.nii.gz
-```
-
-Notes:
-- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth` (a different checkpoint can be set with the `--checkpoint` flag).
-- Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
-  - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
-  faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
-- `--mask` is optional; if omitted, the wrapper builds a dummy center mask based on `config.data.img_size`.
-
-See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity). 
-
-Note that YADO, per default, crops to the center/brain mask of the images and only outputs the predicted region.
-Thus, the output might have a different shape than in the input, which is accounted for the nifti header (i.e. in reasonable viewers like Freeview the prediction will be at the right location).
-
-Also, YADO is trained to run on any (**cubic** interpolated) image in arbitrary spaces. 
-Thus, it makes sense to YADO denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps after denoising.
-
-## Dependencies
-We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
-and [singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images.
-
-See [requirements.txt](requirements.txt) to build your own environment.
-
-## Denoiser Training
+### Denoiser (YADO)
 Training uses the same general dataset-json + config-driven training setup as inference.
 ```bash
 torchrun --nproc_per_node 8 train/train_yado.py -n <RUN_NAME> \
@@ -125,7 +131,7 @@ Expected dataset JSON / keys (as in the script):
 - `guidance_sequences: ["t1_src", "t2"]`
 
 
-## Renoiser Training
+### Renoiser (ReN)
 Renoiser training is similar to the above, but with a different entrypoint and config:
 ```bash
 torchrun --nproc_per_node 8 train/train_dm.py -n <RUN_NAME> \
@@ -140,7 +146,7 @@ Inference can be parallelized via e.g. SLURM as demonstrated in [`bash/ReN_infer
 
 
 
-## Citations
+## Citation
 
 Main YADO paper:
 ```bibtex
