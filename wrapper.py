@@ -80,11 +80,20 @@ parser.add_argument(
 parser.add_argument(
     "--crop", "-c", action="store_true", help="Crop to max input size of the model"
 )
+parser.add_argument(
+    "--fallback-flash-attention",
+    action="store_true",
+    help="Use the plain attention path instead of xformers' memory-efficient attention "
+    "(same weights, about 3 GB more GPU memory). For systems where xformers is missing or "
+    "fails. Same as model.unet.use_flash_attention: false in a --config file.",
+)
 args = parser.parse_args()
 
 config = OmegaConf.load(args.run + "/config.yml")
 if args.config:
     config = OmegaConf.merge(config, OmegaConf.load(args.config))
+if args.fallback_flash_attention:
+    config.model.unet.use_flash_attention = False
 
 input_seqs = config.data.guidance_sequences
 assert (

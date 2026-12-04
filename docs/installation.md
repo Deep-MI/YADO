@@ -74,6 +74,16 @@ apptainer build yado.sif dockerfile:.
 apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
 ```
 
+## Troubleshooting
+
+### `ModuleNotFoundError: use_flash_attention is set, but xformers' memory_efficient_attention is not available`
+
+xformers, or mslk (its attention backend), is missing or does not fit the installed torch, e.g. after a `pip install` into the environment. The message includes the underlying error. Either restore the locked versions with `uv sync`, or run without xformers: `python wrapper.py --fallback-flash-attention ...`. That flag uses the plain attention path with the same weights; it needs about 3 GB more GPU memory, and the output agrees up to rounding. For training, set `model.unet.use_flash_attention: false` in the config.
+
+### `RuntimeError: The GPU ... is not supported by the installed torch`
+
+The installed torch has no kernels for this GPU's compute capability, typically the published images (torch 2.2) on a Blackwell GPU. Use the local install or a self-built image. `--fallback-flash-attention` does not help, since all of torch lacks the kernels: without xformers, the prediction fails later with `CUDA error: no kernel image is available for execution on the device`.
+
 ## Known warnings
 
 Predictions print `FutureWarning`s from third-party packages; they are harmless:

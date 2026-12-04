@@ -61,6 +61,8 @@ Notes:
   - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
   faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
 - `--mask` is optional; if omitted, the wrapper builds a dummy center mask based on `config.data.img_size`.
+- `--fallback-flash-attention` runs the model without xformers, on the plain attention path with the same weights: for systems where xformers is missing or fails (see [troubleshooting](docs/installation.md#troubleshooting)). It needs about 3 GB more GPU memory (about 9 instead of 6 GB in our tests) and gives the same output up to rounding (at most 1 gray level of 255).
+- `--config` takes a YAML file that overrides values of the run's `config.yml`; e.g. `model: {unet: {use_flash_attention: false}}` does the same as `--fallback-flash-attention`.
 
 See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity). 
 
