@@ -24,6 +24,57 @@ This code heavily builds on [YODA](github.com/Deep-MI/YODA) and uses the [MONAI]
 
 ## Inference
 
+### Quickstart
+
+Requirements: Linux x86_64; an NVIDIA GPU from V100 to Blackwell (published images: V100 to H100) with driver 570 or newer (V100: 570 to 580, the last driver branch for V100); [uv](https://docs.astral.sh/uv/), or Docker/Apptainer.
+
+In a clone of this repository:
+
+```bash
+uv sync
+mkdir -p data
+# the following is downloading an example T1w image from OpenNeuro (ds005752, subject ON00400, session 01)
+curl -L -o data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz \
+  "https://openneuro.org/crn/datasets/ds005752/snapshots/2.1.0/files/sub-ON00400:ses-01:anat:sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz"
+# replace data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz with your own T1w image if you have one
+uv run python wrapper.py -r oasis_t1w_1p0_u-ReN2N -o output/quickstart/ data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz
+```
+
+The first run downloads the model (about 1.5 GB) to `output/oasis_t1w_1p0_u-ReN2N/`; the prediction itself took about 40 s on an RTX 5070 Ti. The result, `output/quickstart/pred.nii.gz`, is the denoised T1w, cropped to the region the model sees (here 224 × 224 × 208 voxels, which contains the whole brain). Its shape therefore differs from the input, but its header places it correctly: it overlays the input in viewers such as Freeview.
+
+With a container instead of `uv` (inputs and outputs must lie inside the repo, because only the repo is mounted; see [Installation](#installation)), the last step becomes:
+
+```bash
+docker run --rm --gpus all --shm-size=8g -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" yado \
+  python wrapper.py -r oasis_t1w_1p0_u-ReN2N -o output/quickstart/ data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz
+apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif \
+  python wrapper.py -r oasis_t1w_1p0_u-ReN2N -o output/quickstart/ data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz
+```
+
+For the published images, use `srassmann/dif:latest` with `-e HOME=/tmp`, or `dagobah.sif` ([docs/legacy.md](docs/legacy.md)).
+
+The sample is subject ON00400 of the NIMH Healthy Research Volunteer Dataset ([OpenNeuro ds005752](https://openneuro.org/datasets/ds005752/versions/2.1.0), CC0): Nugent et al. (2022), *Scientific Data* 9:518, https://doi.org/10.1038/s41597-022-01623-9.
+
+### Guided example
+
+Guided models (`g-*`) also take co-acquired contrasts, which must be registered to the image to denoise. Here, the T2w of the same session guides the T1w denoising with `oasis_t1w_1p0_g-ReN2N`:
+
+```bash
+curl -L -o data/sub-ON00400_ses-01_acq-CUBE_T2w.nii.gz \
+  "https://openneuro.org/crn/datasets/ds005752/snapshots/2.1.0/files/sub-ON00400:ses-01:anat:sub-ON00400_ses-01_acq-CUBE_T2w.nii.gz"
+uv sync --extra registration
+uv run coreg --mov data/sub-ON00400_ses-01_acq-CUBE_T2w.nii.gz --ref data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz \
+  --out data/T2w_to_T1w.lta
+uv run vol2vol --mov data/sub-ON00400_ses-01_acq-CUBE_T2w.nii.gz --lta data/T2w_to_T1w.lta \
+  --ref data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz --out data/sub-ON00400_ses-01_space-T1w_T2w.nii.gz --cubic
+uv run python wrapper.py -r oasis_t1w_1p0_g-ReN2N -o output/guided/ \
+  data/sub-ON00400_ses-01_acq-MPRAGE_T1w.nii.gz data/sub-ON00400_ses-01_space-T1w_T2w.nii.gz
+```
+
+- `coreg` (rigid registration, about 20 s on the CPU) and `vol2vol` (reslicing with cubic interpolation) come from [`neuroreg`](https://github.com/Deep-MI/neuroreg), in the `registration` extra. The self-built image contains them; with a published image, run the registration with the local install (their nibabel is too old for `neuroreg`).
+- Why not FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister): it is boundary-based and needs the white-matter surfaces of a full FreeSurfer/FastSurfer run. `coreg` is volume-based (like FreeSurfer's `mri_coreg`) and works directly on the raw T1w/T2w pair. If you have a FreeSurfer/FastSurfer run of the subject, `bbregister` is the better choice.
+- Input order: the image to denoise first, then the guidance images in the order of the model's `config.data.guidance_sequences` (here `t1_src`, `t2`). The *Guidance Contrast(s)* column of the [model zoo](#model-zoo) (or `--list-models`) shows which contrasts a model needs.
+
 ### Installation
 YADO runs on Linux x86_64 with an NVIDIA GPU (V100 or newer). See [docs/installation.md](docs/installation.md) for supported GPUs, pinned versions and details.
 
@@ -43,34 +94,32 @@ apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
 ```
 
 ### Usage
-Run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and run prediction). It works from any directory; relative paths are relative to the current directory:
+
+`wrapper.py` denoises one subject: it scales the input intensities to 0–255 (robust range), predicts on the image's own voxel grid (no resampling), and writes the result. It works from any directory; relative paths are relative to the current directory.
 
 ```bash
-python wrapper.py \
-  -r <MODEL_NAME or RUN_FOLDER> \
-  --checkpoint ckpt/last.pth \
-  -o /path/to/save/pred.nii.gz \
-  /path/to/noisy.nii.gz /path/to/guidance_1.nii.gz /path/to/guidance_2.nii.gz \
-  --mask /path/to/mask.nii.gz
+python wrapper.py -r <MODEL_NAME or RUN_FOLDER> -o <OUTPUT_FOLDER or FILE.nii.gz> \
+  <image to denoise> [<guidance image> ...] [options]
 ```
 
-Notes:
-- `-r` takes a model name from the [model zoo](#model-zoo), e.g. `-r oasis_t1w_1p0_u-ReN2N`, or a run folder that contains `config.yml` and `ckpt/last.pth`. A model is downloaded to `output/<name>/` of the repo on first use (about 1.5 GB; the download needs about 3 GB free space there) and reused afterwards; `python wrapper.py --list-models` lists the names. Without `-r`, the wrapper asks for a model in a terminal.
-- `--checkpoint` selects a different checkpoint, as a path relative to the run folder (default `ckpt/last.pth`) or an absolute path.
-- Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
-  - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
-  faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
-- `--mask` is optional; if omitted, the wrapper builds a dummy center mask based on `config.data.img_size`.
-- `--fallback-flash-attention` runs the model without xformers, on the plain attention path with the same weights: for systems where xformers is missing or fails (see [troubleshooting](docs/installation.md#troubleshooting)). It needs about 3 GB more GPU memory (about 9 instead of 6 GB in our tests) and gives the same output up to rounding (at most 1 gray level of 255).
-- `--config` takes a YAML file that overrides values of the run's `config.yml`; e.g. `model: {unet: {use_flash_attention: false}}` does the same as `--fallback-flash-attention`.
+| Option | Meaning |
+|---|---|
+| `-r` | A model name from the [model zoo](#model-zoo), e.g. `oasis_t1w_1p0_u-ReN2N`, or a run folder with `config.yml` and `ckpt/last.pth`. A model is downloaded to `output/<name>/` of the repo on first use (about 1.5 GB; the download needs about 3 GB free space there) and reused afterwards. `--list-models` lists the names; without `-r`, the wrapper asks in a terminal. |
+| `-o` | A folder (the result is `pred.nii.gz` in it) or a file name ending in `.nii.gz`. |
+| inputs | The image to denoise first, then the guidance images in the order of the model's `config.data.guidance_sequences`. Guidance images must be registered to the image to denoise (see [Guided example](#guided-example)). |
+| `--mask` | A brain mask on the grid of the image to denoise. The prediction covers the mask's bounding box plus a margin (10 voxels). Without a mask, it covers a region of the model's input size (`config.data.img_size`, e.g. 224³), centered in-plane and placed at the top of the volume to keep the head and drop the neck. |
+| `--skull_strip` | Also set the image outside the mask to background before denoising. |
+| `--crop` | Cut the region down to the model's input size (`img_size`³) when the mask region is larger; the crop position is chosen at random. |
+| `--axial_only` | Predict along axial slices only (on the Quickstart sample 25 instead of 40 s); by default, the predictions along axial, coronal and sagittal slices are averaged. |
+| `--checkpoint` | A different checkpoint, relative to the run folder (default `ckpt/last.pth`) or absolute. |
+| `--fallback-flash-attention` | Run without xformers, on the plain attention path with the same weights: for systems where xformers is missing or fails (see [troubleshooting](docs/installation.md#troubleshooting)). Needs about 3 GB more GPU memory (about 9 instead of 6 GB in our tests); the output agrees up to rounding (at most 1 gray level of 255). |
+| `--config` | A YAML file that overrides values of the run's `config.yml`; e.g. `model: {unet: {use_flash_attention: false}}` does the same as `--fallback-flash-attention`. |
 
-See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity). 
+The output covers only the predicted region, so its shape differs from the input; its header places it correctly (viewers such as Freeview show it at the right location).
 
-Note that YADO, per default, crops to the center/brain mask of the images and only outputs the predicted region.
-Thus, the output might have a different shape than in the input, which is accounted for the nifti header (i.e. in reasonable viewers like Freeview the prediction will be at the right location).
+YADO is trained to run on any (**cubic** interpolated) image in arbitrary spaces. So denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps after denoising.
 
-Also, YADO is trained to run on any (**cubic** interpolated) image in arbitrary spaces. 
-Thus, it makes sense to YADO denoise the images in the final space of interest (e.g. LIA conform for FreeSurfer/FastSurfer) to avoid additional interpolation steps after denoising.
+See also YODA for an exemplary, [easy-to-run single-command setup script](https://github.com/Deep-MI/YODA/blob/main/rs_example_end2end.sh) on the RS (using docker or apptainer/singularity).
 
 ## Model zoo
 

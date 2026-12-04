@@ -4,6 +4,7 @@
 
 - **OS:** Linux x86_64. `uv.lock` covers only this platform. macOS has no CUDA; Windows and Linux ARM are untested.
 - **GPU:** NVIDIA, compute capability 7.0 (V100) to 12.0 (Blackwell). Tested on V100, A100 and RTX 5070 Ti (Blackwell).
+- **NVIDIA driver:** 570 or newer (Blackwell needs 570; torch's CUDA 12.8 build). The 580 branch is the last that supports V100, so V100 systems need a 570 or 580 driver. Tested with 580 (V100), 595 (RTX 5070 Ti) and 610 (A100).
 - **Python:** 3.10 to 3.13. `.python-version` selects 3.12; uv downloads it if it is missing.
 
 The published images (see below) use an older stack and do not run on Blackwell GPUs.
