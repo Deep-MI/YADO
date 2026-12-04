@@ -1,0 +1,67 @@
+[project]
+name = "yado"
+version = "0.1.0"
+description = "YADO: denoising of real-world brain MR images"
+readme = "README.md"
+license = "Apache-2.0"
+# 3.10 matches the published images; 3.14 is untested
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    # cu128 builds of 2.10 have kernels for V100 through Blackwell; from 2.11 on, V100 is dropped
+    "torch==2.10.*",
+    # 0.0.36 has no own GPU code and dispatches to torch's attention kernels (all GPUs of torch)
+    "xformers==0.0.36",
+    # attention backend of xformers 0.0.36, built for torch 2.10; PyPI only has an empty placeholder
+    "mslk==1.0.0",
+    # NumPy 2 needs monai >= 1.5; monai >= 1.6.1 breaks monai-generative (IgniteInfo)
+    "monai>=1.5,<1.6.1",
+    # same code as the git commit a473b5f used by the published images
+    "monai-generative==0.2.3",
+    # imported by generative.metrics, not declared by monai-generative
+    "scipy",
+    "numpy>=2",
+    "nibabel",
+    "omegaconf",
+    # imported at module level by lib/inference.py
+    "opencv-python-headless",
+    "matplotlib",
+    "tqdm",
+]
+
+[project.optional-dependencies]
+# packages imported only by train/, denoise_baselines/, scripts/ and the metrics_*.py scripts;
+# not included: bilateralfilter_torch (noise2contrast baseline only; compiles CUDA code at install,
+# see docs/installation.md)
+train = [
+    # matches torch 2.10
+    "torchvision==0.25.*",
+    "tensorboard",
+    "ema-pytorch",
+    "einops",
+    "SimpleITK",
+    "pandas",
+    "lpips",
+    "torchmetrics",
+]
+# coreg and vol2vol for registering guidance images to the target
+registration = [
+    "neuroreg==0.13.0",
+]
+
+[tool.uv]
+# the repo is a collection of scripts, not an installable package
+package = false
+# Linux x86_64 only: the lock file does not cover other platforms
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+# explicit: only the packages listed in [tool.uv.sources] come from this index
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+xformers = { index = "pytorch-cu128" }
+mslk = { index = "pytorch-cu128" }

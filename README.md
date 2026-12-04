@@ -25,10 +25,23 @@ This code heavily builds on [YODA](github.com/Deep-MI/YODA) and uses the [MONAI]
 ## Inference
 
 ### Installation
-We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
-and [singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images.
+YADO runs on Linux x86_64 with an NVIDIA GPU (V100 or newer). See [docs/installation.md](docs/installation.md) for supported GPUs, pinned versions and details.
 
-See [requirements.txt](requirements.txt) to build your own environment.
+**Local install** with [uv](https://docs.astral.sh/uv/) (Python 3.10–3.13):
+```bash
+uv sync                          # inference
+uv run python wrapper.py --help
+```
+Optional extras: `uv sync --extra registration` adds [`neuroreg`](https://github.com/Deep-MI/neuroreg) (`coreg`, `vol2vol`) for registering guidance images, `uv sync --extra train` adds the training packages; combine them in one command, e.g. `uv sync --extra train --extra registration`.
+
+**Containers:** We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
+and [singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images.
+To build your own image (includes the `registration` extra): `docker build -t yado .` or `apptainer build yado.sif dockerfile:.` (Apptainer ≥ 1.5).
+The repo is mounted into the container, so inputs and outputs must lie inside it:
+```bash
+docker run --rm --gpus all -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" yado python wrapper.py --help
+apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
+```
 
 ### Usage
 From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and  run prediction):
@@ -114,8 +127,9 @@ The weights are available at [zenodo](https://zenodo.org/record/21065203).
 
 ### Denoiser (YADO)
 Training uses the same general dataset-json + config-driven training setup as inference.
+Install the training packages with `uv sync --extra train`.
 ```bash
-torchrun --nproc_per_node 8 train/train_yado.py -n <RUN_NAME> \
+uv run torchrun --nproc_per_node 8 train/train_yado.py -n <RUN_NAME> \
   <CONFIG.yml> --data.batch_size 6 --trainer.gradient_accumulation_steps 2  # more --args
 ```
 The default config defining all options is provided in [`configs/regression/defaults.yml`](configs/regression/defaults.yml).
@@ -134,7 +148,7 @@ Expected dataset JSON / keys (as in the script):
 ### Renoiser (ReN)
 Renoiser training is similar to the above, but with a different entrypoint and config:
 ```bash
-torchrun --nproc_per_node 8 train/train_dm.py -n <RUN_NAME> \
+uv run torchrun --nproc_per_node 8 train/train_dm.py -n <RUN_NAME> \
  <CONFIG.yml> --data.batch_size 6 --trainer.gradient_accumulation_steps 2
 ```
 The default config defining all options is provided in [`configs/dm/defaults.yml`](configs/dm/defaults.yml).
