@@ -74,3 +74,6 @@ run.log
 configs/runs/*
 bash/runs/*
 bash/slurm/*
+
+## NVIDIA cuFile notices, written to the working directory by container runs
+cufile.log

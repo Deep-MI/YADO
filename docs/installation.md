@@ -54,9 +54,13 @@ The PyTorch index is marked `explicit`, so only the four packages from it (torch
 
 The repo is mounted into the container, so inputs, run directories and outputs must lie inside the repo (e.g. `data/` and `output/`).
 
+The Docker commands use `--shm-size=8g`. Docker limits the shared memory (`/dev/shm`) to 64 MB; predictions do not use it, but training's data loader workers pass every batch through it (up to about 5 GB with the default training config on one GPU). `--ipc=host` (the host's shared memory, no fixed size) is the alternative for setups that need more, e.g. multi-GPU training. Apptainer uses the host's `/dev/shm` and needs no option.
+
+If a training run is killed together with all its processes (e.g. `docker stop` with `--ipc=host`, or a batch scheduler ending a job of the local install or of Apptainer), files of its data loader (`/dev/shm/torch_*`) can stay behind in the host's `/dev/shm` and hold memory until they are deleted (`rm /dev/shm/torch_*` while none of your trainings runs) or the next reboot. With `--shm-size`, they vanish with the container.
+
 ### Published images
 
-A [Docker image](https://hub.docker.com/r/srassmann/dif) and an [Apptainer/Singularity image](https://zenodo.org/records/19088324/files/dagobah.sif). They contain the older stack (Python 3.10, torch 2.2 with CUDA 11.8, NumPy 1) and do not run on Blackwell GPUs.
+A [Docker image](https://hub.docker.com/r/srassmann/dif) and an [Apptainer/Singularity image](https://zenodo.org/records/19088324/files/dagobah.sif), used for the paper. They contain the older stack (Python 3.10, torch 2.2 with CUDA 11.8, NumPy 1) and run on V100 to H100, not on Blackwell GPUs. Contents, commands (they need `-u` and `-e HOME=/tmp` with Docker) and how to rebuild them: [legacy.md](legacy.md).
 
 ### Self-built image
 
@@ -64,7 +68,7 @@ The `Dockerfile` installs the locked environment, including the `registration` e
 
 ```bash
 docker build -t yado .
-docker run --rm --gpus all -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" yado python wrapper.py --help
+docker run --rm --gpus all --shm-size=8g -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" yado python wrapper.py --help
 ```
 
 Apptainer 1.5 or newer builds the same image from the `Dockerfile`; this needs BuildKit or a Docker daemon (see the [Apptainer 1.5 documentation](https://apptainer.org/docs/user/1.5/build_a_container.html#building-containers-from-dockerfile-with-buildkit)):
@@ -90,3 +94,7 @@ Predictions print `FutureWarning`s from third-party packages; they are harmless:
 
 - `monai-generative`: ``torch.cuda.amp.autocast(args...)` is deprecated``
 - `monai`: `Orientationd.__init__:labels: Current default value of argument ... was changed`
+
+The locked environment and the self-built image also print, on every GPU, `WARNING[XFORMERS]: Need to compile C++ extensions to use all fmha features. ... Memory-efficient attention won't be available.` It is harmless: xformers 0.0.36 then uses torch's attention kernels (FlashAttention-2 from compute capability 8.0, the memory-efficient kernel below).
+
+Container runs can leave `cufile.log` in the working directory, with notices of NVIDIA's cuFile library (`running in compatible mode`). It is harmless and ignored by git.

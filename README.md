@@ -34,12 +34,11 @@ uv run python wrapper.py --help
 ```
 Optional extras: `uv sync --extra registration` adds [`neuroreg`](https://github.com/Deep-MI/neuroreg) (`coreg`, `vol2vol`) for registering guidance images, `uv sync --extra train` adds the training packages; combine them in one command, e.g. `uv sync --extra train --extra registration`.
 
-**Containers:** We provide pre-build [docker](https://hub.docker.com/r/srassmann/dif)
-and [singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images.
-To build your own image (includes the `registration` extra): `docker build -t yado .` or `apptainer build yado.sif dockerfile:.` (Apptainer ≥ 1.5).
+**Containers:** The [published Docker](https://hub.docker.com/r/srassmann/dif) and [Apptainer/Singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images contain the older stack used for the paper and run on V100 to H100 GPUs, not on Blackwell; see [docs/legacy.md](docs/legacy.md) for their contents and commands.
+The local install and a self-built image run on V100 to Blackwell. To build your own image (includes the `registration` extra): `docker build -t yado .` or `apptainer build yado.sif dockerfile:.` (Apptainer ≥ 1.5).
 The repo is mounted into the container, so inputs and outputs must lie inside it:
 ```bash
-docker run --rm --gpus all -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" yado python wrapper.py --help
+docker run --rm --gpus all --shm-size=8g -u "$(id -u):$(id -g)" -v "$PWD:$PWD" -w "$PWD" yado python wrapper.py --help
 apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
 ```
 
