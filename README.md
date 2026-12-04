@@ -44,7 +44,7 @@ apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
 ```
 
 ### Usage
-From the repo root, run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and  run prediction):
+Run single-subject denoising with the `wrapper.py` entrypoint (it will scale the input intensities and run prediction). It works from any directory; relative paths are relative to the current directory:
 
 ```bash
 python wrapper.py \
@@ -56,7 +56,7 @@ python wrapper.py \
 ```
 
 Notes:
-- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth` (a different checkpoint can be set with the `--checkpoint` flag).
+- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth`. `--checkpoint` selects a different checkpoint, as a path relative to the run folder (default `ckpt/last.pth`) or an absolute path.
 - Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
   - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
   faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))

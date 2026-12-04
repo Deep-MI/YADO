@@ -2,11 +2,16 @@ import argparse
 import os
 import json
 import shutil
+import sys
+from pathlib import Path
 
 from omegaconf import OmegaConf
 import tempfile
 
 import numpy as np
+
+# resolve the repo's packages relative to this file, not the working directory (also with python -P)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scripts.preprocessing.conform import conform
 
@@ -39,7 +44,7 @@ parser.add_argument(
     "--checkpoint",
     type=str,
     default="ckpt/last.pth",
-    help="Path to the checkpoint file within --run directory (e.g. ckpt/last.pth) or directly to a checkpoint file.",
+    help="Checkpoint file, relative to the run directory (default: ckpt/last.pth) or an absolute path.",
 )
 parser.add_argument(
     "-o",
@@ -89,17 +94,57 @@ parser.add_argument(
 )
 args = parser.parse_args()
 
-config = OmegaConf.load(args.run + "/config.yml")
+
+def fail(message: str):
+    """Exit with an error message, without a traceback (for problems of the system, not of the arguments)."""
+    sys.exit(f"{parser.prog}: error: {message}")
+
+
+# check everything that can be checked before the slow steps (conforming, loading the model)
+if not os.path.isfile(os.path.join(args.run, "config.yml")):
+    parser.error(
+        f"-r {args.run}: no config.yml in this run directory"
+        if os.path.isdir(args.run)
+        else f"-r {args.run}: run directory not found"
+    )
+# relative to the run directory; an absolute path is used as is
+ckpt_path = os.path.abspath(os.path.join(args.run, args.checkpoint))
+
+if not os.path.isfile(ckpt_path):
+    parser.error(f"--checkpoint {args.checkpoint}: {ckpt_path} not found")
+for path in [*args.input_files, *([args.mask] if args.mask else []), *([args.config] if args.config else [])]:
+    if not os.path.isfile(path):
+        parser.error(f"{path} not found")
+
+config = OmegaConf.load(os.path.join(args.run, "config.yml"))
 if args.config:
     config = OmegaConf.merge(config, OmegaConf.load(args.config))
 if args.fallback_flash_attention:
     config.model.unet.use_flash_attention = False
 
 input_seqs = config.data.guidance_sequences
-assert (
+if not (
     len(args.input_files) == len(input_seqs)
     or config.trainer.alternate_target == "aggregate_echos"
-), f"Number of input files ({len(args.input_files)}) must match number of guidance sequences in config ({len(input_seqs)})."
+):
+    parser.error(
+        f"{len(args.input_files)} input file(s) given, but the model expects {len(input_seqs)}: "
+        f"{', '.join(input_seqs)} (in this order)."
+    )
+
+import torch  # only now: the argument errors above come without torch's import time
+
+from lib.utils.gpu import check_gpu_supported
+
+if not torch.cuda.is_available():
+    fail(
+        "no CUDA GPU available (torch.cuda.is_available() is False). YADO needs an NVIDIA GPU; "
+        "see docs/installation.md."
+    )
+try:
+    check_gpu_supported()
+except RuntimeError as error:
+    fail(str(error))
 
 if not args.output.endswith(".nii.gz"):
     args.output = os.path.join(args.output, "pred.nii.gz")
@@ -285,7 +330,7 @@ try:
     reg_main(
         args.run,
         out_root,
-        args.checkpoint,
+        ckpt_path,
         config.copy(),
         subject_indices=[0],
         check_if_exists=False,
