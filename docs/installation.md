@@ -20,7 +20,7 @@ Extras add optional package groups:
 | Extra | Contents | Install |
 |---|---|---|
 | `registration` | [`neuroreg`](https://github.com/Deep-MI/neuroreg) (`coreg`, `vol2vol`) to register guidance images to the target | `uv sync --extra registration` |
-| `train` | training, baseline and metric packages (`tensorboard`, `ema-pytorch`, `einops`, `SimpleITK`, `pandas`, `lpips`, `torchmetrics`, `torchvision`) | `uv sync --extra train` |
+| `train` | training, baseline and metric packages (`tensorboard`, `ema-pytorch`, `einops`, `SimpleITK`, `pandas`, `lpips`, `torchmetrics`, `torchvision`, `matplotlib`, `opencv-python-headless`) | `uv sync --extra train` |
 
 `uv sync` installs exactly what it is asked for and removes everything else, so name all extras you need in one command, e.g. `uv sync --extra train --extra registration`.
 

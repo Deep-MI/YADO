@@ -1,14 +1,11 @@
 import os
 import warnings
-from matplotlib import pyplot as plt
 
 from typing import Any, Hashable, Mapping, Optional, Sequence, Union, List, Dict, Tuple
 
 import numpy as np
 import torch
-import cv2
 from monai.data import MetaTensor
-from torch.mps.profiler import start
 from tqdm import tqdm
 import nibabel as nib
 
@@ -24,7 +21,6 @@ from lib.utils.etc import (
 from lib.utils.monai_helper import scheduler_factory
 from generative.networks.nets import DiffusionModelUNet
 from lib.custom_nets.regression import UNet
-from torch.cuda.amp import autocast
 
 
 def rms_combine(echos):
@@ -52,6 +48,8 @@ def image_to_int(o, norm_by_quantile=False):
 
 # noinspection PyTypeChecker
 def save_output_png(sequences, indices, output_dir, pred, vol, quantile_norm=False):
+    import cv2  # only here: OpenCV is in the train extra, predictions do not need it
+
     # store images as png
     for i, slice_ind in enumerate(indices):
         os.makedirs(os.path.join(output_dir, vol["subject_ID"]), exist_ok=True)
@@ -162,7 +160,9 @@ class Sr3InferenceModel(torch.nn.Module):
 
         model = DiffusionModelUNet(**config["model"]["unet"])
 
-        state_dict = remove_module_in_state_dict(get_ema_checkpoint(torch.load(ckpt)))
+        state_dict = remove_module_in_state_dict(
+            get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
+        )
         model.load_state_dict(state_dict)
         self.model = model.to(device).eval()
 
@@ -395,7 +395,7 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
                 continue
             model = DiffusionModelUNet(**config["model"]["unet"])
             state_dict = remove_module_in_state_dict(
-                get_ema_checkpoint(torch.load(ckpt))
+                get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
             )
             model.load_state_dict(state_dict)
             self.models[view] = model.to(device).eval()
@@ -697,7 +697,7 @@ class RegressionInferer(torch.nn.Module):
             model = UNet(**config["model"]["unet"])
 
             state_dict = remove_module_in_state_dict(
-                get_ema_checkpoint(torch.load(ckpt))
+                get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
             )
             model.load_state_dict(state_dict, strict=False)  # ignore old time embedding
         self.model = model.to(device).eval()
@@ -756,7 +756,7 @@ class RegressionInferer(torch.nn.Module):
                     )
                 )
             batch = torch.stack(batch, dim=0)
-            with autocast(dtype=self.dtype, enabled=True):
+            with torch.autocast(dtype=self.dtype, device_type=self.device):
                 y_hat = self.model(batch)
             pred[i : i + y_hat.shape[0]] = y_hat.cpu()
         pred = pred.permute(1, 0, 2, 3)

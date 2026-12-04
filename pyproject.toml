@@ -22,9 +22,6 @@ dependencies = [
     "numpy>=2",
     "nibabel",
     "omegaconf",
-    # imported at module level by lib/inference.py
-    "opencv-python-headless",
-    "matplotlib",
     "tqdm",
 ]
 
@@ -42,6 +39,8 @@ train = [
     "pandas",
     "lpips",
     "torchmetrics",
+    "matplotlib",
+    "opencv-python-headless",
 ]
 # coreg and vol2vol for registering guidance images to the target
 registration = [
