@@ -48,7 +48,7 @@ Run single-subject denoising with the `wrapper.py` entrypoint (it will scale the
 
 ```bash
 python wrapper.py \
-  -r output/<RUN_NAME> \
+  -r <MODEL_NAME or RUN_FOLDER> \
   --checkpoint ckpt/last.pth \
   -o /path/to/save/pred.nii.gz \
   /path/to/noisy.nii.gz /path/to/guidance_1.nii.gz /path/to/guidance_2.nii.gz \
@@ -56,7 +56,8 @@ python wrapper.py \
 ```
 
 Notes:
-- `-r` must point to a run folder that contains `config.yml` and `ckpt/last.pth`. `--checkpoint` selects a different checkpoint, as a path relative to the run folder (default `ckpt/last.pth`) or an absolute path.
+- `-r` takes a model name from the [model zoo](#model-zoo), e.g. `-r oasis_t1w_1p0_u-ReN2N`, or a run folder that contains `config.yml` and `ckpt/last.pth`. A model is downloaded to `output/<name>/` of the repo on first use (about 1.5 GB; the download needs about 3 GB free space there) and reused afterwards; `python wrapper.py --list-models` lists the names. Without `-r`, the wrapper asks for a model in a terminal.
+- `--checkpoint` selects a different checkpoint, as a path relative to the run folder (default `ckpt/last.pth`) or an absolute path.
 - Input order matters: for **YADO** it’s **(denoised sequence)** first, then guidance sequences **alphabetically** (must match `config.data.guidance_sequences`).
   - (if used), the `guidance` must be registered to the noisy target image (preferably with FreeSurfer's [`bbregister`](https://surfer.nmr.mgh.harvard.edu/fswiki/bbregister), 
   faster but experimental: [`neuroreg`](https://github.com/Deep-MI/neuroreg))
@@ -74,7 +75,7 @@ Thus, it makes sense to YADO denoise the images in the final space of interest (
 
 ## Model zoo
 
-The weights are available at [zenodo](https://zenodo.org/record/21065203).
+The weights are available at [zenodo](https://zenodo.org/record/21065203). `wrapper.py` downloads them by name (`-r <name>`, see [Usage](#usage)).
 
 > **Model recommendation:** Choose by **contrast** first, then use the (best-)**matching resolution** available. Always use guided (`g-*`) models when corresponding co-acquired contrast is available and a high resolution.
 > At test time prefer **ReN2N** over **pN2N** as we have consistently seen better generalization, unless your data matches the protocol of the respective training dataset.
@@ -86,25 +87,28 @@ The weights are available at [zenodo](https://zenodo.org/record/21065203).
   <summary> YADO denoiser model zoo </summary>
     <a name="model_zoo"></a>
 
-| Checkpoint | Denoised <br/> Contrast | Resolution | Training <br/> Dataset | Guidance <br/> Contrast(s) | Comment |
-|---|---|---|---|---|---|
-| [oasis_t1w_1p0_g-pN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_g-pN2N.zip) | T1w | 1.0 mm | OASIS-3 | T2w | - |
-| [oasis_t1w_1p0_u-pN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_u-pN2N.zip) | T1w | 1.0 mm | OASIS-3 | - | - |
-| [oasis_t1w_1p0_g-ReN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_g-ReN2N.zip) | T1w | 1.0 mm | OASIS-3 (ReN) | T2w | - |
-| [oasis_t1w_1p0_u-ReN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_u-ReN2N.zip) | T1w | 1.0 mm | OASIS-3 (ReN) | - | - |
-| [hcp_t1w_0p8_g-pN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_g-pN2N.zip) | T1w | 0.8 mm | HCP-A | T2w | - |
-| [hcp_t1w_0p8_u-pN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_u-pN2N.zip) | T1w | 0.8 mm | HCP-A | - | - |
-| [hcp_t1w_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_g-ReN2N.zip) | T1w | 0.8 mm | HCP-A (ReN) | T2w | - |
-| [hcp_t1w_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_u-ReN2N.zip) | T1w | 0.8 mm | HCP-A (ReN) | - | - |
-| [rs_t2w_0p8_g-pN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-pN2N.zip) | T2w | 0.8 mm | RS | T1w | - |
-| [rs_t2w_0p8_u-pN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_u-pN2N.zip) | T2w | 0.8 mm | RS | - | - |
-| [rs_t2w_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-ReN2N.zip) | T2w | 0.8 mm | RS (ReN) | T1w | - |
-| [rs_t2w_0p8_g-ReN2N+unpaired](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-ReN2N%2Bunpaired.zip) | T2w | 0.8 mm | RS (ReN) | T1w | 300 additional <br/> ReN images |
-| [rs_t2w_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_u-ReN2N.zip) | T2w | 0.8 mm | RS (ReN) | - | - |
-| [rs_flair_0p8_g-pN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_g-pN2N.zip) | FLAIR | 0.8 mm | RS | T1w,T2w | - |
-| [rs_flair_0p8_u-pN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_u-pN2N.zip) | FLAIR | 0.8 mm | RS | - | - |
-| [rs_flair_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_g-ReN2N.zip) | FLAIR | 0.8 mm | RS (ReN) | T1w,T2w | - |
-| [rs_flair_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_u-ReN2N.zip) | FLAIR | 0.8 mm | RS (ReN) | - | - |
+<!-- wrapper.py reads this table as its model list (-r <name>, --list-models). Rules for editing it: docs/model-zoo.md -->
+<!-- model-zoo:begin -->
+| Checkpoint | Denoised <br/> Contrast | Resolution | Training <br/> Dataset | Guidance <br/> Contrast(s) | Comment | MD5 |
+|---|---|---|---|---|---|---|
+| [oasis_t1w_1p0_g-pN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_g-pN2N.zip) | T1w | 1.0 mm | OASIS-3 | T2w | - | e590a69786ec3dcdd4eaf9b4fcce33cc |
+| [oasis_t1w_1p0_u-pN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_u-pN2N.zip) | T1w | 1.0 mm | OASIS-3 | - | - | 19e01aff864a5ed5286e7c438ce759f7 |
+| [oasis_t1w_1p0_g-ReN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_g-ReN2N.zip) | T1w | 1.0 mm | OASIS-3 (ReN) | T2w | - | e66a3c44a979a26d8cda6b76edff6241 |
+| [oasis_t1w_1p0_u-ReN2N](https://zenodo.org/records/21065203/files/oasis_t1w_1p0_u-ReN2N.zip) | T1w | 1.0 mm | OASIS-3 (ReN) | - | - | 2cff99d1cf3623506a0f4997e8d68ce2 |
+| [hcp_t1w_0p8_g-pN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_g-pN2N.zip) | T1w | 0.8 mm | HCP-A | T2w | - | bda4e845ba1a80d7e30b4fa56af43618 |
+| [hcp_t1w_0p8_u-pN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_u-pN2N.zip) | T1w | 0.8 mm | HCP-A | - | - | d54b234dcd46c8c1e743da4d950a502a |
+| [hcp_t1w_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_g-ReN2N.zip) | T1w | 0.8 mm | HCP-A (ReN) | T2w | - | 0adff3fa83d729502d343f52532b6262 |
+| [hcp_t1w_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/hcp_t1w_0p8_u-ReN2N.zip) | T1w | 0.8 mm | HCP-A (ReN) | - | - | c28f0b33375df1aab4c7af726aa03d75 |
+| [rs_t2w_0p8_g-pN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-pN2N.zip) | T2w | 0.8 mm | RS | T1w | - | d653f2a6634b3edce2816a04f032f6ac |
+| [rs_t2w_0p8_u-pN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_u-pN2N.zip) | T2w | 0.8 mm | RS | - | - | 60068fbfc3fb36250afc1879373e2777 |
+| [rs_t2w_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-ReN2N.zip) | T2w | 0.8 mm | RS (ReN) | T1w | - | 330a672ff7ad1f013949dbb0c89b244b |
+| [rs_t2w_0p8_g-ReN2N+unpaired](https://zenodo.org/records/21065203/files/rs_t2w_0p8_g-ReN2N%2Bunpaired.zip) | T2w | 0.8 mm | RS (ReN) | T1w | 300 additional <br/> ReN images | f202ec3ade9e1115fee497a9d091e94f |
+| [rs_t2w_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/rs_t2w_0p8_u-ReN2N.zip) | T2w | 0.8 mm | RS (ReN) | - | - | 667a1ed882f9cd16710003af1aa10a6b |
+| [rs_flair_0p8_g-pN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_g-pN2N.zip) | FLAIR | 0.8 mm | RS | T1w,T2w | - | fd301bdcafd0c531df3aba3b7964aacf |
+| [rs_flair_0p8_u-pN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_u-pN2N.zip) | FLAIR | 0.8 mm | RS | - | - | 567fa2979ff8d2793e98581daf5c59fe |
+| [rs_flair_0p8_g-ReN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_g-ReN2N.zip) | FLAIR | 0.8 mm | RS (ReN) | T1w,T2w | - | 06b0128d676127d2246e4aa9c60c6da9 |
+| [rs_flair_0p8_u-ReN2N](https://zenodo.org/records/21065203/files/rs_flair_0p8_u-ReN2N.zip) | FLAIR | 0.8 mm | RS (ReN) | - | - | 9f33b1de60a9f6bf2faa0cde87363817 |
+<!-- model-zoo:end -->
 
 </details>
 

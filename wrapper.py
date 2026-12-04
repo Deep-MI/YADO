@@ -3,6 +3,8 @@ import os
 import json
 import shutil
 import sys
+import zipfile
+from functools import lru_cache
 from pathlib import Path
 
 from omegaconf import OmegaConf
@@ -14,6 +16,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scripts.preprocessing.conform import conform
+from lib.model_zoo import OUTPUT, ensure_model, format_models, is_model_name, load_models
 
 # usage:
 # python wrapper.py -r </path/to/run> --checkpoint </path/to/specific/ckpt.pth> \
@@ -37,8 +40,14 @@ parser.add_argument(
     "-r",
     "--run",
     type=str,
-    required=True,
-    help="Path to the run directory containing the config and checkpoint.",
+    help="Run directory (with config.yml and the checkpoint), or the name of a model from the model "
+    "zoo (see --list-models), downloaded to output/<name>/ on first use. Without -r, a terminal "
+    "asks for a model.",
+)
+parser.add_argument(
+    "--list-models",
+    action="store_true",
+    help="List the models of the model zoo (README.md) and exit.",
 )
 parser.add_argument(
     "--checkpoint",
@@ -50,13 +59,12 @@ parser.add_argument(
     "-o",
     "--output",
     type=str,
-    required=True,
-    help="Path to save the predictions (either a directory or a specific file).",
+    help="Path to save the predictions (either a directory or a specific file). Required.",
 )
 parser.add_argument(
     "input_files",
-    nargs="+",
-    help="Input NIfTI files for prediction. Note that the order matters (YODA: alphabetical (e.g. T1w,T2w), YADO: denoised sequence, then guidance alphabetically (e.g. T1w denoising could be input T1w,FLAIR,T2w)).",
+    nargs="*",
+    help="Input NIfTI files for prediction (at least one). Note that the order matters (YODA: alphabetical (e.g. T1w,T2w), YADO: denoised sequence, then guidance alphabetically (e.g. T1w denoising could be input T1w,FLAIR,T2w)).",
 )
 parser.add_argument(
     "--mask",
@@ -100,21 +108,94 @@ def fail(message: str):
     sys.exit(f"{parser.prog}: error: {message}")
 
 
-# check everything that can be checked before the slow steps (conforming, loading the model)
-if not os.path.isfile(os.path.join(args.run, "config.yml")):
-    parser.error(
-        f"-r {args.run}: no config.yml in this run directory"
-        if os.path.isdir(args.run)
-        else f"-r {args.run}: run directory not found"
-    )
-# relative to the run directory; an absolute path is used as is
-ckpt_path = os.path.abspath(os.path.join(args.run, args.checkpoint))
+@lru_cache
+def models():
+    """The model zoo list from README.md, loaded on first use: a broken table only matters if it is used."""
+    try:
+        return load_models()
+    except ValueError as error:
+        fail(str(error))
 
-if not os.path.isfile(ckpt_path):
-    parser.error(f"--checkpoint {args.checkpoint}: {ckpt_path} not found")
+
+def choose_model() -> str:
+    """Ask in the terminal which model of the zoo to use."""
+    names = list(models())
+    print("No -r given. Models of the model zoo (downloaded to output/<name>/ on first use):", file=sys.stderr)
+    header, *rows = format_models(models()).splitlines()
+    print("\n".join([f"   {header}", *(f"{i:3}{row}" for i, row in enumerate(rows, 1))]), file=sys.stderr)
+    while True:
+        try:
+            answer = input("Model (number or name): ").strip()
+        except EOFError:
+            fail("no model chosen")
+        if answer.isdigit() and 1 <= int(answer) <= len(names):
+            return names[int(answer) - 1]
+        if answer in names:
+            return answer
+        print(f"{answer!r} is neither a number from 1 to {len(names)} nor a model name.", file=sys.stderr)
+
+
+if args.list_models:
+    print(format_models(models()))
+    sys.exit(0)
+missing = [what for what, given in [("-o/--output", args.output), ("input_files", args.input_files)] if not given]
+if missing:
+    parser.error(f"the following arguments are required: {', '.join(missing)}")
+if args.run is None:
+    if not sys.stdin.isatty():
+        parser.error("-r is required: a run directory or a model name:\n" + format_models(models()))
+    args.run = choose_model()
+
+
+def check_run():
+    """config.yml and the checkpoint must exist in the run directory; returns the checkpoint path."""
+    if not os.path.isfile(os.path.join(args.run, "config.yml")):
+        parser.error(f"-r {args.run}: no config.yml in this run directory")
+    # relative to the run directory; an absolute path is used as is
+    path = os.path.abspath(os.path.join(args.run, args.checkpoint))
+    if not os.path.isfile(path):
+        parser.error(f"--checkpoint {args.checkpoint}: {path} not found")
+    return path
+
+
+# check everything that can be checked before the slow steps (download, conforming, loading the model)
+# -r: an existing directory, else output/<name> of the repo, else a model of the zoo (download below)
+download = None
+if not os.path.isdir(args.run):
+    parent, name = os.path.split(os.path.normpath(args.run))
+    if parent in ("", "output") and (OUTPUT / name).is_dir():
+        args.run = str(OUTPUT / name)
+    elif (download := is_model_name(args.run, models())) is None:
+        parser.error(
+            f"-r {args.run}: neither a run directory nor a model name (see --list-models)"
+        )
+ckpt_path = None if download else check_run()
 for path in [*args.input_files, *([args.mask] if args.mask else []), *([args.config] if args.config else [])]:
     if not os.path.isfile(path):
         parser.error(f"{path} not found")
+
+import torch  # only now: the argument errors above come without torch's import time
+
+from lib.utils.gpu import check_gpu_supported
+
+if not torch.cuda.is_available():
+    fail(
+        "no CUDA GPU available (torch.cuda.is_available() is False). YADO needs an NVIDIA GPU; "
+        "see docs/installation.md."
+    )
+try:
+    check_gpu_supported()
+except RuntimeError as error:
+    fail(str(error))
+
+if download:
+    try:
+        args.run = str(ensure_model(download, models()))
+    except KeyboardInterrupt:
+        fail(f"download of {download} aborted; nothing was kept")
+    except (OSError, RuntimeError, zipfile.BadZipFile) as error:  # URLError is an OSError
+        fail(f"download of {download} failed: {error}")
+    ckpt_path = check_run()
 
 config = OmegaConf.load(os.path.join(args.run, "config.yml"))
 if args.config:
@@ -131,20 +212,6 @@ if not (
         f"{len(args.input_files)} input file(s) given, but the model expects {len(input_seqs)}: "
         f"{', '.join(input_seqs)} (in this order)."
     )
-
-import torch  # only now: the argument errors above come without torch's import time
-
-from lib.utils.gpu import check_gpu_supported
-
-if not torch.cuda.is_available():
-    fail(
-        "no CUDA GPU available (torch.cuda.is_available() is False). YADO needs an NVIDIA GPU; "
-        "see docs/installation.md."
-    )
-try:
-    check_gpu_supported()
-except RuntimeError as error:
-    fail(str(error))
 
 if not args.output.endswith(".nii.gz"):
     args.output = os.path.join(args.output, "pred.nii.gz")
