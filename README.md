@@ -83,7 +83,7 @@ YADO runs on Linux x86_64 with an NVIDIA GPU (V100 or newer). See [docs/installa
 uv sync                          # inference
 uv run python wrapper.py --help
 ```
-Optional extras: `uv sync --extra registration` adds [`neuroreg`](https://github.com/Deep-MI/neuroreg) (`coreg`, `vol2vol`) for registering guidance images, `uv sync --extra train` adds the training packages; combine them in one command, e.g. `uv sync --extra train --extra registration`.
+Optional extras: `uv sync --extra lowmem` adds xformers, which lowers the GPU memory of the 0.8 mm models (about 6 instead of 9 GiB; [docs/xformers.md](docs/xformers.md)), `uv sync --extra registration` adds [`neuroreg`](https://github.com/Deep-MI/neuroreg) (`coreg`, `vol2vol`) for registering guidance images, `uv sync --extra train` adds the training packages (including xformers); combine them in one command, e.g. `uv sync --extra lowmem --extra registration`.
 
 **Containers:** The [published Docker](https://hub.docker.com/r/srassmann/dif) and [Apptainer/Singularity](https://zenodo.org/records/19088324/files/dagobah.sif) images contain the older stack used for the paper and run on V100 to H100 GPUs, not on Blackwell; see [docs/legacy.md](docs/legacy.md) for their contents and commands.
 The local install and a self-built image run on V100 to Blackwell. To build your own image (includes the `registration` extra): `docker build -t yado .` or `apptainer build yado.sif dockerfile:.` (Apptainer ≥ 1.5).
@@ -112,8 +112,7 @@ python wrapper.py -r <MODEL_NAME or RUN_FOLDER> -o <OUTPUT_FOLDER or FILE.nii.gz
 | `--crop` | Cut the region down to the model's input size (`img_size`³) when the mask region is larger; the crop position is chosen at random. |
 | `--axial_only` | Predict along axial slices only (on the Quickstart sample 25 instead of 40 s); by default, the predictions along axial, coronal and sagittal slices are averaged. |
 | `--checkpoint` | A different checkpoint, relative to the run folder (default `ckpt/last.pth`) or absolute. |
-| `--fallback-flash-attention` | Run without xformers, on the plain attention path with the same weights: for systems where xformers is missing or fails (see [troubleshooting](docs/installation.md#troubleshooting)). Needs about 3 GB more GPU memory (about 9 instead of 6 GB in our tests); the output agrees up to rounding (at most 1 gray level of 255). |
-| `--config` | A YAML file that overrides values of the run's `config.yml`; e.g. `model: {unet: {use_flash_attention: false}}` does the same as `--fallback-flash-attention`. |
+| `--config` | A YAML file that overrides values of the run's `config.yml`; e.g. `model: {unet: {use_flash_attention: false}}` uses the plain attention path even with xformers installed ([docs/xformers.md](docs/xformers.md)). |
 
 The output covers only the predicted region, so its shape differs from the input; its header places it correctly (viewers such as Freeview show it at the right location).
 
