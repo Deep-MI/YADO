@@ -25,6 +25,10 @@ from lib.utils.monai_helper import (
 )
 from lib.utils.etc import close_mask, erode
 
+# Orientationd's labels, stated explicitly: MONAI 1.5 changed their default (to the image's own
+# space) and warns when they are left out; these are the old default, used for training.
+ORIENTATION_LABELS = (("L", "R"), ("P", "A"), ("I", "S"))
+
 
 def cacheable_transforms(
     relevant_sequences,
@@ -44,7 +48,7 @@ def cacheable_transforms(
             image_only=False,
         ),
         # put in into standard orientation i.e. C D W H
-        transforms.Orientationd(keys=relevant_sequences, axcodes="SPL"),
+        transforms.Orientationd(keys=relevant_sequences, axcodes="SPL", labels=ORIENTATION_LABELS),
     ]
 
     # reduce Fast/FreeSurfer labels to 4 labels used in BMEX
@@ -144,6 +148,7 @@ def get_datasets(
     subset_train: Optional[int] = None,
     subset_val: Optional[int] = None,
     ddp_split: bool = True,
+    verbose: bool = True,
 ) -> Tuple[Dataset, Dataset]:
     """Create train and validation datasets in 2D or 3D.
 
@@ -179,6 +184,7 @@ def get_datasets(
             validation.
         ddp_split: If True, the dataset will be split among the DDP processes. If False,
             each process will use the whole dataset.
+        verbose: If True, print which caching strategy is used (prediction turns it off).
     """
     assert slice_thickness % 2, "Slice thickness must be odd"
     if slice_thickness and slice_thickness > 1:
@@ -245,6 +251,7 @@ def get_datasets(
         train,
         transforms.Compose(preprocess + train_sample),
         persistent_cache_path=persistent_cache_path,
+        verbose=verbose,
     )
     val = create_maybe_cached_dataset(
         cache,
@@ -252,6 +259,7 @@ def get_datasets(
         val,
         transforms.Compose(preprocess + val_sample),
         persistent_cache_path=persistent_cache_path,
+        verbose=verbose,
     )
     return train, val
 
@@ -266,10 +274,12 @@ def orientation_augs(random_slicing_direction, relevant_sequences, slicing_direc
                 transforms.Orientationd(
                     keys=relevant_sequences + ["mask", "brain_mask"],
                     axcodes=slicing_axcodes["coronal"],
+                    labels=ORIENTATION_LABELS,
                 ),
                 transforms.Orientationd(
                     keys=relevant_sequences + ["mask", "brain_mask"],
                     axcodes=slicing_axcodes["sagittal"],
+                    labels=ORIENTATION_LABELS,
                 ),
                 # Noop for axial
                 transforms.Identityd(keys=relevant_sequences),
@@ -282,6 +292,7 @@ def orientation_augs(random_slicing_direction, relevant_sequences, slicing_direc
         return transforms.Orientationd(
             keys=relevant_sequences + ["mask", "brain_mask"],
             axcodes=slicing_axcodes[slicing_direction],
+            labels=ORIENTATION_LABELS,
             allow_missing_keys=True,
         )
     return None

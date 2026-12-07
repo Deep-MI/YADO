@@ -1,30 +1,49 @@
 import os
 import warnings
-from matplotlib import pyplot as plt
 
 from typing import Any, Hashable, Mapping, Optional, Sequence, Union, List, Dict, Tuple
 
 import numpy as np
 import torch
-import cv2
 from monai.data import MetaTensor
-from torch.mps.profiler import start
 from tqdm import tqdm
 import nibabel as nib
 
-from generative.networks.schedulers import DDIMScheduler
-from generative.metrics import SSIMMetric
-
+# monai-generative (`train` extra) is imported only where the diffusion (ReN) models and the
+# evaluation use it, so that wrapper.py (RegressionInferer) runs without it.
 
 from lib.custom_nets.concat_inferer import ThickSliceInferer
 from lib.utils.etc import (
     remove_module_in_state_dict,
     get_ema_checkpoint,
 )
-from lib.utils.monai_helper import scheduler_factory
-from generative.networks.nets import DiffusionModelUNet
 from lib.custom_nets.regression import UNet
-from torch.cuda.amp import autocast
+from lib.custom_nets.regression_unet_blocks import use_xformers
+
+
+def _diffusion_unet(unet_config):
+    """monai-generative's DiffusionModelUNet for a diffusion (ReN) model config.
+
+    Imported here, not at the top: monai-generative is part of the `train` extra, and
+    generative.networks.nets prints torch.cuda.amp FutureWarnings on import. Its own class, not MONAI's,
+    because the checkpoints use its parameter and weight names (docs/monai-compat.md). Without
+    xformers it uses the plain attention path, as the YADO UNet does (use_xformers).
+    """
+    from generative.networks.nets import DiffusionModelUNet
+
+    unet_config = dict(unet_config)
+    unet_config["use_flash_attention"] = use_xformers(unet_config.get("use_flash_attention", False))
+    return DiffusionModelUNet(**unet_config)
+
+
+def _load_ema_weights(ckpt):
+    """The EMA weights of a checkpoint, or all weights of a checkpoint without EMA.
+
+    The model zoo checkpoints hold the online and the EMA weights (773 MiB each for the 1.0 mm
+    models); mmap reads only the tensors used.
+    """
+    checkpoint = torch.load(ckpt, map_location="cpu", weights_only=True, mmap=True)
+    return remove_module_in_state_dict(get_ema_checkpoint(checkpoint))
 
 
 def rms_combine(echos):
@@ -52,6 +71,8 @@ def image_to_int(o, norm_by_quantile=False):
 
 # noinspection PyTypeChecker
 def save_output_png(sequences, indices, output_dir, pred, vol, quantile_norm=False):
+    import cv2  # only here: OpenCV is in the train extra, predictions do not need it
+
     # store images as png
     for i, slice_ind in enumerate(indices):
         os.makedirs(os.path.join(output_dir, vol["subject_ID"]), exist_ok=True)
@@ -160,11 +181,12 @@ class Sr3InferenceModel(torch.nn.Module):
         super().__init__()
         self.config = config
 
-        model = DiffusionModelUNet(**config["model"]["unet"])
+        model = _diffusion_unet(config["model"]["unet"])
 
-        state_dict = remove_module_in_state_dict(get_ema_checkpoint(torch.load(ckpt)))
-        model.load_state_dict(state_dict)
+        model.load_state_dict(_load_ema_weights(ckpt))
         self.model = model.to(device).eval()
+
+        from lib.utils.schedulers import scheduler_factory
 
         scheduler = scheduler_factory(config["model"]["train_noise_sched"])
         scheduler.set_timesteps(config["model"]["num_inference_steps"])
@@ -393,11 +415,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
         ):
             if not config:
                 continue
-            model = DiffusionModelUNet(**config["model"]["unet"])
-            state_dict = remove_module_in_state_dict(
-                get_ema_checkpoint(torch.load(ckpt))
-            )
-            model.load_state_dict(state_dict)
+            model = _diffusion_unet(config["model"]["unet"])
+            model.load_state_dict(_load_ema_weights(ckpt))
             self.models[view] = model.to(device).eval()
             for key in ["prediction_type", "num_train_timesteps", "schedule"]:
                 assert (
@@ -405,6 +424,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
                     == config.model.train_noise_sched[key]
                 )
             assert self.config.data.slice_thickness == config.data.slice_thickness
+
+        from lib.utils.schedulers import scheduler_factory
 
         scheduler = scheduler_factory(self.config["model"]["train_noise_sched"])
         scheduler.set_timesteps(self.config["model"]["num_inference_steps"])
@@ -432,6 +453,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
         """
         slice-wise parallel translation of a guidance sequence (C D H W)
         """
+        from generative.networks.schedulers import DDIMScheduler
+
         img_size = self.config.data.img_size[0]
 
         guidance = guidance.to(self.device).to(self.dtype)  # C D H W
@@ -667,6 +690,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
                     2 / torch.sqrt(torch.mean((tmp_pred - self.gt_image) ** 2))
                 )
             ).item()
+            from generative.metrics import SSIMMetric
+
             ssim = SSIMMetric(spatial_dims=3)(
                 tmp_pred.unsqueeze(dim=0), self.gt_image.unsqueeze(dim=0)
             ).item()
@@ -694,12 +719,17 @@ class RegressionInferer(torch.nn.Module):
         self.dtype = dtype
 
         if model is None:
-            model = UNet(**config["model"]["unet"])
-
-            state_dict = remove_module_in_state_dict(
-                get_ema_checkpoint(torch.load(ckpt))
-            )
-            model.load_state_dict(state_dict, strict=False)  # ignore old time embedding
+            # the checkpoint sets all weights: skip the random initialization (meta device, assign)
+            with torch.device("meta"):
+                model = UNet(**config["model"]["unet"])
+            # strict=False: ignore the time embedding of old checkpoints
+            result = model.load_state_dict(_load_ema_weights(ckpt), strict=False, assign=True)
+            if result.missing_keys:
+                raise RuntimeError(
+                    f"The checkpoint {ckpt} does not fit the model's config.yml; missing weights: "
+                    + ", ".join(result.missing_keys[:5])
+                    + (", ..." if len(result.missing_keys) > 5 else "")
+                )
         self.model = model.to(device).eval()
 
     def forward(self, *args, **kwargs):
@@ -756,7 +786,7 @@ class RegressionInferer(torch.nn.Module):
                     )
                 )
             batch = torch.stack(batch, dim=0)
-            with autocast(dtype=self.dtype, enabled=True):
+            with torch.autocast(dtype=self.dtype, device_type=self.device):
                 y_hat = self.model(batch)
             pred[i : i + y_hat.shape[0]] = y_hat.cpu()
         pred = pred.permute(1, 0, 2, 3)

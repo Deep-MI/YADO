@@ -10,7 +10,6 @@ import torch.nn.functional as F
 from monai.inferers import Inferer
 from monai.utils import optional_import
 from monai.transforms import SpatialPad, CenterSpatialCrop
-from torch.cuda.amp import autocast
 
 tqdm, has_tqdm = optional_import("tqdm", name="tqdm")
 
@@ -415,7 +414,7 @@ class ThickSliceInferer(DiffusionInferer):
 
         intermediates = []
         for t in progress_bar:
-            with autocast(enabled=True, dtype=dtype):
+            with torch.autocast(image.device.type, enabled=True, dtype=dtype):
                 # 0. prepare slices
                 # if thick input but not thick output use adjacent slices (if provided) to simulate guidance
                 if tar_ind is not None:  # thick input but single slice output
