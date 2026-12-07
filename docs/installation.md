@@ -2,8 +2,9 @@
 
 ## Supported systems
 
-- **OS:** Linux x86_64. `uv.lock` covers only this platform. macOS has no CUDA; Windows and Linux ARM are untested.
-- **GPU:** NVIDIA, compute capability 7.0 (V100) to 12.0 (Blackwell). Tested on V100, A100 and RTX 5070 Ti (Blackwell).
+- **OS:** Linux x86_64, and macOS on Apple Silicon (local install only; untested). `uv.lock` covers only these platforms; Windows and Linux ARM are untested.
+- **GPU:** NVIDIA, compute capability 7.0 (V100) to 12.0 (Blackwell). Tested on V100, A100 and RTX 5070 Ti (Blackwell). Untested: Apple GPUs (MPS) and AMD GPUs (ROCm), see [Other devices](#other-devices).
+- **Without a GPU:** `wrapper.py` predicts on the CPU, much slower; see [Other devices](#other-devices).
 - **NVIDIA driver:** 570 or newer (Blackwell needs 570; torch's CUDA 12.8 build). The 580 branch is the last that supports V100, so V100 systems need a 570 or 580 driver. Tested with 580 (V100), 595 (RTX 5070 Ti) and 610 (A100).
 - **Python:** 3.10 to 3.13. `.python-version` selects 3.12; uv downloads it if it is missing.
 
@@ -38,13 +39,13 @@ uv pip install --no-build-isolation bilateralfilter_torch
 
 ## Pinned versions
 
-The PyTorch index is marked `explicit`, so only the four packages from it (torch, torchvision, xformers, mslk) are taken from there; everything else comes from PyPI.
+The PyTorch index is marked `explicit`, so only the four packages from it (torch, torchvision, xformers, mslk) are taken from there, on Linux; everything else comes from PyPI, and on macOS also torch and torchvision.
 
 | Package | Pin | Why |
 |---|---|---|
-| torch | `==2.10.*`, CUDA 12.8 build | The CUDA 12.8 builds of torch 2.8 to 2.10 have kernels for compute capability 7.0 to 12.0. torch 2.7 has none for V100, torch 2.11 and newer drop V100 again. |
-| xformers | `==0.0.36` (`lowmem`, `train`) | Ships no GPU code of its own and calls torch's attention kernels: FlashAttention-2 from compute capability 8.0, the memory-efficient kernel below. Earlier releases lacked kernels for either V100 or Blackwell. |
-| mslk | `==1.0.0` (`lowmem`, `train`) | Attention backend required by xformers 0.0.36, built for torch 2.10. On PyPI, `mslk` is only an empty placeholder. |
+| torch | `==2.10.*`, CUDA 12.8 build (Linux) | The CUDA 12.8 builds of torch 2.8 to 2.10 have kernels for compute capability 7.0 to 12.0. torch 2.7 has none for V100, torch 2.11 and newer drop V100 again. On macOS, the PyPI build with MPS. |
+| xformers | `==0.0.36` (`lowmem`, `train`; Linux) | Ships no GPU code of its own and calls torch's attention kernels: FlashAttention-2 from compute capability 8.0, the memory-efficient kernel below. Earlier releases lacked kernels for either V100 or Blackwell. Needs CUDA, so the extras skip it on macOS. |
+| mslk | `==1.0.0` (`lowmem`, `train`; Linux) | Attention backend required by xformers 0.0.36, built for torch 2.10. On PyPI, `mslk` is only an empty placeholder. |
 | monai | `>=1.5,<1.6.1` | 1.5 is the first release that works with NumPy 2; 1.6.1 removed `IgniteInfo`, which `monai-generative` imports. One lock file covers all extras, so the cap applies to the core install too. |
 | monai-generative | `==0.2.3` (`train`) | Same code as the git version used by the published images. MONAI 1.4 took this code over, but with differences that change results or break old checkpoints: [monai-compat.md](monai-compat.md). Used by training, evaluation and the diffusion (ReN) models, not by `wrapper.py`. |
 | scipy | any (`train`) | Imported by `generative.metrics`, but not declared by `monai-generative`. |
@@ -80,11 +81,39 @@ apptainer build yado.sif dockerfile:.
 apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
 ```
 
+## Other devices
+
+`wrapper.py --device` selects the device: `cuda` (NVIDIA, or AMD with ROCm), `mps` (Apple) or `cpu`. The default `auto` takes the first one available in this order and prints a note when it falls back to the CPU. Off CUDA, the models predict in float32 with plain attention (on CUDA in float16).
+
+### CPU
+
+The outputs differ from the GPU's by at most 1 gray level of 255. Wall time of a whole `wrapper.py` run on the Quickstart sample (1.0 mm model) on a Xeon w5-2465X with 16 cores: about 10 min, 3.5 min with `--axial_only` (on a GPU: under a minute). The 0.8 mm models take about twice as long, 4 cores about 2.5 times as long. Peak memory: about 6 GB of RAM (1.0 mm model).
+
+- On Linux, the local install still downloads torch's CUDA packages (several GB).
+- In a container, leave out `--gpus all` (Docker) or `--nv` (Apptainer).
+- The published images (torch 2.2) also run on the CPU, e.g. on a Blackwell GPU's system; there, torch prints a harmless warning that the GPU is not compatible.
+
+### Apple GPU (MPS; untested)
+
+On macOS with Apple Silicon, `uv sync` installs torch from PyPI, which supports the Apple GPU; `--device auto` uses it. The `lowmem` extra installs nothing there (xformers needs CUDA). Containers have no access to the Apple GPU. If an operation is missing on MPS, `PYTORCH_ENABLE_MPS_FALLBACK=1` runs it on the CPU.
+
+### AMD GPU (ROCm; untested)
+
+torch's ROCm builds run AMD GPUs through the `cuda` device, so only torch changes: replace the locked CUDA build with the ROCm build (torch 2.10 is built for ROCm 7.0 and 7.1), and keep `uv run` from syncing it back:
+
+```bash
+uv sync
+uv pip install --reinstall-package torch "torch==2.10.*" --index-url https://download.pytorch.org/whl/rocm7.1
+uv run --no-sync python wrapper.py --help
+```
+
+Leave out the `lowmem` extra: its xformers build is for CUDA. The next `uv sync` installs the CUDA build again.
+
 ## Troubleshooting
 
 ### `RuntimeError: The GPU ... is not supported by the installed torch`
 
-The installed torch has no kernels for this GPU's compute capability, typically the published images (torch 2.2) on a Blackwell GPU. Use the local install or a self-built image. The plain attention path does not help either, since all of torch lacks the kernels: the prediction then fails later with `CUDA error: no kernel image is available for execution on the device`.
+The installed torch has no kernels for this GPU's compute capability, typically the published images (torch 2.2) on a Blackwell GPU. Use the local install or a self-built image, or predict on the CPU (`--device cpu`, slow; see [Other devices](#other-devices)). The plain attention path does not help, since all of torch lacks the kernels: the prediction then fails later with `CUDA error: no kernel image is available for execution on the device`.
 
 ## Known warnings
 

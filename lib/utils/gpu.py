@@ -19,6 +19,9 @@ def check_gpu_supported(device: torch.device | int | None = None) -> None:
     Without a matching kernel, the first GPU operation fails or, in some extensions, aborts the
     process, so check before running a model.
     """
+    if torch.version.hip is not None:
+        # ROCm builds (AMD GPUs, untested) list gfx architectures, not compute capabilities
+        return
     capability = torch.cuda.get_device_capability(device)
     arch_list = torch.cuda.get_arch_list()
     for arch in arch_list:

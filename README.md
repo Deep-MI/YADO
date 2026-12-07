@@ -26,7 +26,7 @@ This code heavily builds on [YODA](github.com/Deep-MI/YODA) and uses the [MONAI]
 
 ### Quickstart
 
-Requirements: Linux x86_64; an NVIDIA GPU from V100 to Blackwell (published images: V100 to H100) with driver 570 or newer (V100: 570 to 580, the last driver branch for V100); [uv](https://docs.astral.sh/uv/), or Docker/Apptainer.
+Requirements: Linux x86_64; an NVIDIA GPU from V100 to Blackwell (published images: V100 to H100) with driver 570 or newer (V100: 570 to 580, the last driver branch for V100), or, much slower, the CPU (`--device`); [uv](https://docs.astral.sh/uv/), or Docker/Apptainer.
 
 In a clone of this repository:
 
@@ -76,7 +76,7 @@ uv run python wrapper.py -r oasis_t1w_1p0_g-ReN2N -o output/guided/ \
 - Input order: the image to denoise first, then the guidance images in the order of the model's `config.data.guidance_sequences` (here `t1_src`, `t2`). The *Guidance Contrast(s)* column of the [model zoo](#model-zoo) (or `--list-models`) shows which contrasts a model needs.
 
 ### Installation
-YADO runs on Linux x86_64 with an NVIDIA GPU (V100 or newer). See [docs/installation.md](docs/installation.md) for supported GPUs, pinned versions and details.
+YADO runs on Linux x86_64 with an NVIDIA GPU (V100 or newer), or much slower on the CPU; untested: Apple GPUs on macOS and AMD GPUs (ROCm). See [docs/installation.md](docs/installation.md) for supported GPUs, other devices, pinned versions and details.
 
 **Local install** with [uv](https://docs.astral.sh/uv/) (Python 3.10–3.13):
 ```bash
@@ -111,6 +111,7 @@ python wrapper.py -r <MODEL_NAME or RUN_FOLDER> -o <OUTPUT_FOLDER or FILE.nii.gz
 | `--skull_strip` | Also set the image outside the mask to background before denoising. |
 | `--crop` | Cut the region down to the model's input size (`img_size`³) when the mask region is larger; the crop position is chosen at random. |
 | `--axial_only` | Predict along axial slices only (on the Quickstart sample 25 instead of 40 s); by default, the predictions along axial, coronal and sagittal slices are averaged. |
+| `--device` | `cuda` (NVIDIA GPU), `mps` (Apple GPU) or `cpu`; the default `auto` takes the first one available (the CPU is much slower; [other devices](docs/installation.md#other-devices)). |
 | `--checkpoint` | A different checkpoint, relative to the run folder (default `ckpt/last.pth`) or absolute. |
 | `--config` | A YAML file that overrides values of the run's `config.yml`; e.g. `model: {unet: {use_flash_attention: false}}` uses the plain attention path even with xformers installed ([docs/xformers.md](docs/xformers.md)). |
 

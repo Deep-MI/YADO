@@ -7,7 +7,8 @@ license = "Apache-2.0"
 # 3.10 matches the published images; 3.14 is untested
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    # cu128 builds of 2.10 have kernels for V100 through Blackwell; from 2.11 on, V100 is dropped
+    # cu128 builds of 2.10 have kernels for V100 through Blackwell; from 2.11 on, V100 is dropped.
+    # On macOS the build from PyPI, with the Apple GPU (MPS)
     "torch==2.10.*",
     # NumPy 2 needs monai >= 1.5; monai >= 1.6.1 breaks monai-generative (IgniteInfo, train extra),
     # and one lock file covers all extras
@@ -23,17 +24,18 @@ dependencies = [
 # plain attention path with the same weights, which needs more GPU memory for large inputs (0.8 mm
 # models: about 9 instead of 6 GB). 0.0.36 has no own GPU code and dispatches to torch's attention
 # kernels; mslk is its attention backend, built for torch 2.10 (PyPI only has an empty placeholder).
+# Both need CUDA, so Linux only.
 lowmem = [
-    "xformers==0.0.36",
-    "mslk==1.0.0",
+    "xformers==0.0.36; sys_platform == 'linux'",
+    "mslk==1.0.0; sys_platform == 'linux'",
 ]
 # packages imported only by train/, denoise_baselines/, scripts/, the metrics_*.py scripts and the
 # diffusion (ReN) models, plus xformers (training saves memory with it);
 # not included: bilateralfilter_torch (noise2contrast baseline only; compiles CUDA code at install,
 # see docs/installation.md)
 train = [
-    "xformers==0.0.36",
-    "mslk==1.0.0",
+    "xformers==0.0.36; sys_platform == 'linux'",
+    "mslk==1.0.0; sys_platform == 'linux'",
     # same code as the git commit a473b5f used by the published images
     "monai-generative==0.2.3",
     # imported by generative.metrics, not declared by monai-generative
@@ -58,8 +60,12 @@ registration = [
 [tool.uv]
 # the repo is a collection of scripts, not an installable package
 package = false
-# Linux x86_64 only: the lock file does not cover other platforms
-environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+# Linux x86_64 (NVIDIA GPU or CPU) and macOS on Apple Silicon (Apple GPU or CPU; untested); the lock
+# file does not cover other platforms
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
 
 # explicit: only the packages listed in [tool.uv.sources] come from this index
 [[tool.uv.index]]
@@ -68,7 +74,8 @@ url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu128" }
-torchvision = { index = "pytorch-cu128" }
+# the CUDA builds on Linux; macOS takes torch and torchvision from PyPI
+torch = { index = "pytorch-cu128", marker = "sys_platform == 'linux'" }
+torchvision = { index = "pytorch-cu128", marker = "sys_platform == 'linux'" }
 xformers = { index = "pytorch-cu128" }
 mslk = { index = "pytorch-cu128" }

@@ -91,6 +91,13 @@ parser.add_argument(
     help="Apply brain mask to the denoiser input.",
 )
 parser.add_argument(
+    "--device",
+    choices=["auto", "cuda", "mps", "cpu"],
+    default="auto",
+    help="Predict on the NVIDIA GPU (cuda), the Apple GPU (mps, untested) or the CPU (cpu; minutes "
+    "per volume, see docs/installation.md). Default auto: the first one available.",
+)
+parser.add_argument(
     "--crop", "-c", action="store_true", help="Crop to max input size of the model"
 )
 args = parser.parse_args()
@@ -171,15 +178,30 @@ import torch  # only now: the argument errors above come without torch's import 
 
 from lib.utils.gpu import check_gpu_supported
 
-if not torch.cuda.is_available():
+if args.device == "auto":
+    if torch.cuda.is_available():
+        args.device = "cuda"
+    elif torch.backends.mps.is_available():
+        args.device = "mps"
+    else:
+        args.device = "cpu"
+        print(
+            "Note: no GPU available (CUDA or Apple MPS), predicting on the CPU; this takes minutes per "
+            "volume (--axial_only is about 3 times faster), see docs/installation.md.",
+            file=sys.stderr,
+        )
+elif args.device == "cuda" and not torch.cuda.is_available():
     fail(
-        "no CUDA GPU available (torch.cuda.is_available() is False). YADO needs an NVIDIA GPU; "
-        "see docs/installation.md."
+        "no CUDA GPU available (torch.cuda.is_available() is False); see docs/installation.md. "
+        "--device cpu predicts on the CPU (slow)."
     )
-try:
-    check_gpu_supported()
-except RuntimeError as error:
-    fail(str(error))
+elif args.device == "mps" and not torch.backends.mps.is_available():
+    fail("no Apple GPU available (torch.backends.mps.is_available() is False); see docs/installation.md.")
+if args.device == "cuda":
+    try:
+        check_gpu_supported()
+    except RuntimeError as error:
+        fail(f"{error} Or predict on the CPU with --device cpu (slow).")
 
 if download:
     try:
@@ -395,6 +417,7 @@ try:
         view_agg=(not args.axial_only),
         crop=args.crop,
         verbose=False,
+        device=args.device,
     )
 
     # reg_predict saves: <out_root>/<subject_ID>/*.nii.gz
