@@ -12,8 +12,8 @@ as described in the paper:
 ## Contributions
 
 Our main contributions are: 
- 1. We introduce, *physical* Noise2Noise (*pN2N*) training leveraing real pairs of acquisition for denoiser training. 
- 2. We genenerlize pN2N to single-noisy datasets via generating pairs from a *re-noising* (ReN) diffusion model, introducing as *ReN2N*.
+ 1. We introduce, *physical* Noise2Noise (*pN2N*) training leveraging real pairs of acquisition for denoiser training. 
+ 2. We generalize pN2N to single-noisy datasets via generating pairs from a *re-noising* (ReN) diffusion model, introduced as *ReN2N*.
  3. We introduce guidance (g) from co-acquired contrasts to improve denoising performance.
 
 YADO shows SOTA performance over 17 baselines in a comprehensive (14 test conditions, T1w/T2w/FLAIR, >650 participants) evaluation on real-world brain MR images.
