@@ -31,7 +31,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import math
 from collections.abc import Sequence
 
@@ -42,20 +41,17 @@ from monai.networks.layers.factories import Pool
 from monai.utils import ensure_tuple_rep
 from torch import nn
 
-# To install xformers, use pip install xformers==0.0.16rc401
-if importlib.util.find_spec("xformers") is not None:
-    import xformers
+# xformers' memory_efficient_attention, if usable. With xformers 0.0.36, the name is only available
+# if its attention backend mslk imports (AttributeError with install hints otherwise), so look it
+# up here, not at first use. `from xformers.ops import ...` would replace that message.
+try:
     import xformers.ops
 
-    has_xformers = True
-else:
-    xformers = None
-    has_xformers = False
-
-
-# TODO: Use MONAI's optional_import
-# from monai.utils import optional_import
-# xformers, has_xformers = optional_import("xformers.ops", name="xformers")
+    memory_efficient_attention = xformers.ops.memory_efficient_attention
+    xformers_import_error = None
+except (ImportError, AttributeError) as error:
+    memory_efficient_attention = None
+    xformers_import_error = error
 
 
 def zero_module(module: nn.Module) -> nn.Module:
@@ -137,7 +133,7 @@ class CrossAttention(nn.Module):
         query = query.contiguous()
         key = key.contiguous()
         value = value.contiguous()
-        x = xformers.ops.memory_efficient_attention(query, key, value, attn_bias=None)
+        x = memory_efficient_attention(query, key, value, attn_bias=None)
         return x
 
     def _attention(
@@ -451,7 +447,7 @@ class AttentionBlock(nn.Module):
         query = query.contiguous()
         key = key.contiguous()
         value = value.contiguous()
-        x = xformers.ops.memory_efficient_attention(query, key, value, attn_bias=None)
+        x = memory_efficient_attention(query, key, value, attn_bias=None)
         return x
 
     def _attention(
