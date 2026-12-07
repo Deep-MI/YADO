@@ -2,7 +2,8 @@ import warnings
 
 import sys, os
 
-sys.path.append(os.path.realpath(os.path.dirname(os.getcwd())))
+# the repo root, so that `lib` resolves from any working directory
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import argparse
 import torch
@@ -12,8 +13,6 @@ from lib.datasets import get_datasets
 from lib.inference import save_output_volume, RegressionInferer
 from lib.utils.run_utils import merge_cli_config
 from lib.utils.monai_helper import parse_dtype
-
-device = "cuda"
 
 
 def main(
@@ -25,8 +24,12 @@ def main(
     check_if_exists=False,
     view_agg=False,
     crop=False,
+    verbose=True,
+    device="cuda",
 ):
-    dtype = parse_dtype(config.trainer.dtype)
+    """verbose=False skips the dataset and per-subject messages (wrapper.py prints its own).
+
+    device "cuda" predicts in config.trainer.dtype, "cpu" and "mps" (Apple GPU) in float32."""
     if not "/" in ckpt_name:
         ckpt_name = f"ckpt/{ckpt_name}"
     ckpt = os.path.join(run_name, ckpt_name)
@@ -34,6 +37,7 @@ def main(
     inf_model = RegressionInferer(
         config, ckpt=ckpt, device=device, dtype=parse_dtype(config.trainer.dtype)
     )
+    dtype = inf_model.dtype
     slicing_directions = [config.data.get("slicing_direction", "axial")]
     if view_agg:
         if not config.data.get("random_slicing_direction", 0):
@@ -73,6 +77,7 @@ def main(
         normalize_to=(-1, 1),
         skull_strip=skull_strip,
         slicing_direction="axial",  # always axial, adapt matrix inside
+        verbose=verbose,
     )
 
     for subject_index in subject_indices:
@@ -85,7 +90,8 @@ def main(
                 f"Subject {vol['subject_ID']} already exists in {output_dir}. Skipping."
             )
             continue
-        print(f"Saving subject {vol['subject_ID']} to {output_dir}.")
+        if verbose:
+            print(f"Saving subject {vol['subject_ID']} to {output_dir}.")
 
         if config.trainer.get("alternate_target", False) == True:
             # always predict tar from src
@@ -186,6 +192,13 @@ if __name__ == "__main__":
         help="Data type for inference (if none provided the train config will be used).",
     )
     parser.add_argument("--batch_size", "-b", type=int, default=32, help="Batch size.")
+    parser.add_argument(
+        "--device",
+        choices=["cuda", "mps", "cpu"],
+        default="cuda",
+        help="Predict on the NVIDIA GPU (in the dtype), the Apple GPU (mps, float32, untested) or "
+        "the CPU (float32, slow).",
+    )
     parser.add_argument(
         "configs",
         nargs="*",
@@ -306,4 +319,5 @@ if __name__ == "__main__":
         subject_indices,
         args.check_if_exists,
         args.view_agg,
+        device=args.device,
     )

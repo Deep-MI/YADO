@@ -17,7 +17,8 @@ from lib.utils.etc import (
     remove_unified_wrapper_in_state_dict,
     seed_from_subject_id,
 )
-from lib.utils.monai_helper import parse_dtype, scheduler_factory
+from lib.utils.monai_helper import parse_dtype
+from lib.utils.schedulers import scheduler_factory
 
 from bilateral_filter_layer import BilateralFilter3d  # installed from pip
 
