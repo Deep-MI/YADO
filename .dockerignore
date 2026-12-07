@@ -1,0 +1,6 @@
+.git/
+.venv/
+output/
+data/
+check_logs/
+scratch/

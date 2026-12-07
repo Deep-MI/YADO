@@ -2,7 +2,8 @@ import warnings
 
 import sys, os
 
-sys.path.append(os.path.realpath(os.path.dirname(os.getcwd())))
+# the repo root, so that `lib` resolves from any working directory
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import argparse
 import torch
@@ -25,7 +26,9 @@ def main(
     check_if_exists=False,
     view_agg=False,
     crop=False,
+    verbose=True,
 ):
+    """verbose=False skips the dataset and per-subject messages (wrapper.py prints its own)."""
     dtype = parse_dtype(config.trainer.dtype)
     if not "/" in ckpt_name:
         ckpt_name = f"ckpt/{ckpt_name}"
@@ -73,6 +76,7 @@ def main(
         normalize_to=(-1, 1),
         skull_strip=skull_strip,
         slicing_direction="axial",  # always axial, adapt matrix inside
+        verbose=verbose,
     )
 
     for subject_index in subject_indices:
@@ -85,7 +89,8 @@ def main(
                 f"Subject {vol['subject_ID']} already exists in {output_dir}. Skipping."
             )
             continue
-        print(f"Saving subject {vol['subject_ID']} to {output_dir}.")
+        if verbose:
+            print(f"Saving subject {vol['subject_ID']} to {output_dir}.")
 
         if config.trainer.get("alternate_target", False) == True:
             # always predict tar from src

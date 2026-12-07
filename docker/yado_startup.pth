@@ -1,0 +1,2 @@
+# runs yado_startup.main() at interpreter start up to python 3.14, see yado_startup.py
+import yado_startup; yado_startup.main()

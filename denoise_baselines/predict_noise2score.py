@@ -11,7 +11,8 @@ import numpy as np
 from lib.datasets import get_datasets
 from lib.inference import save_output_volume, RegressionInferer
 from lib.utils.run_utils import merge_cli_config
-from lib.utils.monai_helper import parse_dtype, scheduler_factory
+from lib.utils.monai_helper import parse_dtype
+from lib.utils.schedulers import scheduler_factory
 
 from metrics_3d import Evaluator3d
 
