@@ -10,5 +10,3 @@ data:
   img_size: # larger matrix size needed
   - 352
   - 352
-  skull_strip: 1.0  # run with skull-stripping for common MP2RAGE
-

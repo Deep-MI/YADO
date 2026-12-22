@@ -166,17 +166,21 @@ The weights are available at [zenodo](https://zenodo.org/record/21065203). `wrap
   <summary> YODA Renoiser (ReN) model zoo </summary>
     <a name="model_zoo"></a>
 
-| Checkpoint       | Denoised  <br/>  Contrast | Resolution   | Training  <br/>  Dataset | Guidance <br/>  Contrast(s) | Comment   |
-|------------------|--------------------|--------------|-------------------|---------------------|-----------|
-| rs_t1w_0p8_ReN   | T1w                | 0.8 mm       | RS                | T2w                 | -         |
-| rs_t1w_1p0_ReN   | T1w                | 1.0 mm       | RS                | T2w                 | -         |
-| rs_t1w_1p0_uReN  | T1w                | 1.0 mm       | RS                | -                   | -         |
-| rs_t2w_0p8_ReN   | T2w                | 0.8 mm       | RS                | T1w                 | -         |
-| rs_flair_0p8_ReN | FLAIR              | 0.8 mm       | RS                | T1w,T2w             | -         |
+| Checkpoint       | Denoised  <br/>  Contrast | Resolution   | Training  <br/>  Dataset | Guidance <br/>  Contrast(s) | 
+|------------------|--------------------|--------------|-------------------|---------------------|
+| rs_t1w_0p8_ReN   | T1w                | 0.8 mm       | RS                | T2w                 |
+| rs_t1w_1p0_ReN   | T1w                | 1.0 mm       | RS                | T2w                 |
+| rs_t1w_1p0_uReN  | T1w                | 1.0 mm       | RS                | -                   | 
+| rs_t2w_0p8_ReN   | T2w                | 0.8 mm       | RS                | T1w                 | 
+| rs_flair_0p8_ReN | FLAIR              | 0.8 mm       | RS                | T1w,T2w             | 
 
 </details>
 
 
+#### 7T Denoising
+Although trained on 3T, YADO works well on 7T out-of-the-box. 
+To process 7T images, use the provided [config](configs/7T_352.yml) with the 0.8 mm HCP u-ReN2N model (`-r hcp_t1w_0p8_u-ReN2N --config configs/7T_352.yml`).
+For MP2RAGE images, also skull-strip the input with `--skull_strip --mask <brain mask>`.
 
 ## Training
 

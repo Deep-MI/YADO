@@ -119,6 +119,7 @@ def main(
 
             pred = inf_model(guidance)
 
+            # hacked-in way to perform original Ner2N corrections
             if int(os.getenv("Ner2N_cor", 0)) == 1:
                 pred = 2 * pred - guidance
 
