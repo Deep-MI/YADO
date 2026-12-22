@@ -119,6 +119,10 @@ def main(
 
             pred = inf_model(guidance)
 
+            # hacked-in way to perform original Ner2N corrections
+            if int(os.getenv("Ner2N_cor", 0)) == 1:
+                pred = 2 * pred - guidance
+
             # permute back to original orientation
             if slicing_direction == "coronal":
                 pred = pred.permute(0, 2, 1, 3)
@@ -175,7 +179,7 @@ if __name__ == "__main__":
         "--run_name",
         "-r",
         type=str,
-        help="Name of the run (parent directory). The model checkpoint, config file, and the output will be taken from / saved to this directory.",
+        help="Name of the run, i.e. its directory in output/ (trained runs: the output/reg/ prefix can be omitted). The model checkpoint, config file, and the output will be taken from / saved to this directory.",
     )
     parser.add_argument(
         "--out_name",
@@ -273,13 +277,14 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    if "/" not in args.run_name:
+    # models are in output/<name>, runs of train_yado.py in output/reg/<name>
+    if "/" not in args.run_name and not os.path.isdir(os.path.join("output", args.run_name)):
         args.run_name = "reg/" + args.run_name
 
     print(f"Running inference for {args.run_name}")
 
-    run_name = args.run_name
-    config = merge_cli_config(args, default_config=f"output/{run_name}/config.yml")
+    run_dir = os.path.join("output", args.run_name)
+    config = merge_cli_config(args, default_config=os.path.join(run_dir, "config.yml"))
 
     # overwrite config with manual args
     if args.dtype is not None:
@@ -304,7 +309,7 @@ if __name__ == "__main__":
     )
 
     # create output directory
-    output_dir = os.path.join("output", run_name, args.out_name)
+    output_dir = os.path.join(run_dir, args.out_name)
     if os.path.exists(output_dir):
         print(f"Output directory {output_dir} already exists.")
     os.makedirs(output_dir, exist_ok=True)
@@ -312,7 +317,7 @@ if __name__ == "__main__":
     subject_indices = list(range(args.start, args.end))
 
     main(
-        args.run_name,
+        run_dir,
         output_dir,
         args.ckpt,
         config,

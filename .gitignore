@@ -61,6 +61,12 @@ data/
 output/
 playground/
 
+## private data of tests/test.sh
+tests/link_private_data.sh
+tests/raw/
+tests/ref/
+tests/pred/
+
 
 ## run log file
 *logs*

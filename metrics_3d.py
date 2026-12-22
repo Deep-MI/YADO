@@ -4,16 +4,16 @@ import os, sys
 
 sys.path.append(os.path.realpath(os.path.dirname(os.getcwd())))
 
-from flairsyn.lib.utils.monai_helper import is_greater_0
-from flairsyn.metrics_2d import Evaluator2d
-from flairsyn.lib.utils.etc import (
+from lib.utils.monai_helper import is_greater_0
+from metrics_2d import Evaluator2d
+from lib.utils.etc import (
     image_gradient_3d,
     close_mask,
     merge_fs_labels,
     cross_filter,
     erode,
 )
-from flairsyn.lib.custom_nets.gssim import GSSIMMetric
+from lib.custom_nets.gssim import GSSIMMetric
 
 from glob import glob
 

@@ -21,7 +21,7 @@ from lpips import LPIPS
 
 from torchmetrics.image import VisualInformationFidelity
 
-from flairsyn.lib.utils.monai_helper import is_greater_0
+from lib.utils.monai_helper import is_greater_0
 
 device = "cuda"
 batch_size = 16
