@@ -1,0 +1,14 @@
+# example config for denoising of <<0.8 mm images (e.g. 7T)
+data:
+  batch_size: 6
+  crop_to_brain_margin:
+  - 10
+  - 10
+  - 10
+  guidance_sequences:
+  - t1_src
+  img_size: # larger matrix size needed
+  - 352
+  - 352
+  skull_strip: 1.0  # run with skull-stripping for common MP2RAGE
+

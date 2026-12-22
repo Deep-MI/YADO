@@ -7,7 +7,7 @@
 
 This is the official implementation of YADO, a denoiser for **real-world** brain MR images,
 as described in the paper:
-[Rethinking Real-World MRI Denoising: Learning from Physical Noise](https://srassmann.github.io/assets/files/2026_ECCV_YADO.pdf) (preprint, to be presented at ECCV 2026).
+[Rethinking Real-World MRI Denoising: Learning from Physical Noise](https://srassmann.github.io/assets/files/2026_ECCV_YADO.pdf) (Presented at ECCV 2026).
 
 ## Contributions
 
@@ -15,6 +15,7 @@ Our main contributions are:
  1. We introduce, *physical* Noise2Noise (*pN2N*) training leveraging real pairs of acquisition for denoiser training. 
  2. We generalize pN2N to single-noisy datasets via generating pairs from a *re-noising* (ReN) diffusion model, introduced as *ReN2N*.
  3. We introduce guidance (g) from co-acquired contrasts to improve denoising performance.
+
 
 YADO shows SOTA performance over 17 baselines in a comprehensive (14 test conditions, T1w/T2w/FLAIR, >650 participants) evaluation on real-world brain MR images.
 
@@ -125,10 +126,10 @@ See also YODA for an exemplary, [easy-to-run single-command setup script](https:
 
 The weights are available at [zenodo](https://zenodo.org/record/21065203). `wrapper.py` downloads them by name (`-r <name>`, see [Usage](#usage)).
 
-> **Model recommendation:** Choose by **contrast** first, then use the (best-)**matching resolution** available. Always use guided (`g-*`) models when corresponding co-acquired contrast is available and a high resolution.
+> **Model recommendation:** Choose by **contrast** first, then use the (best-)**matching resolution** available. Always use guided (`g-*`) models when corresponding co-acquired contrast is available and at a high resolution.
 > At test time prefer **ReN2N** over **pN2N** as we have consistently seen better generalization, unless your data matches the protocol of the respective training dataset.
 >
-> **Note:** Just try out it out! We were ourselves surprised to see how well YADO generalizes, e.g. on [Tumor data (incl contrast-enhances T1w)](https://srassmann.github.io/papers/yado/#ood).
+> **Note:** Just try out it out! We were ourselves surprised to see how well YADO generalizes, e.g. on [Tumor data (incl contrast-enhanced T1w)](https://srassmann.github.io/papers/yado/#ood).
 > or when applying the [HCP-A (u-ReN2N; 3T ME-MPRAGE @ 0.8 mm) to 7T MP2RAGE @ 7T](https://srassmann.github.io/papers/yado/#ood).
 
 <details>
