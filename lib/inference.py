@@ -36,6 +36,16 @@ def _diffusion_unet(unet_config):
     return DiffusionModelUNet(**unet_config)
 
 
+def _load_ema_weights(ckpt):
+    """The EMA weights of a checkpoint, or all weights of a checkpoint without EMA.
+
+    The model zoo checkpoints hold the online and the EMA weights (773 MiB each for the 1.0 mm
+    models); mmap reads only the tensors used.
+    """
+    checkpoint = torch.load(ckpt, map_location="cpu", weights_only=True, mmap=True)
+    return remove_module_in_state_dict(get_ema_checkpoint(checkpoint))
+
+
 def rms_combine(echos):
     echos = torch.stack(echos, dim=0) + 1
     echos = torch.clamp(echos, 0, 2)
@@ -173,10 +183,7 @@ class Sr3InferenceModel(torch.nn.Module):
 
         model = _diffusion_unet(config["model"]["unet"])
 
-        state_dict = remove_module_in_state_dict(
-            get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
-        )
-        model.load_state_dict(state_dict)
+        model.load_state_dict(_load_ema_weights(ckpt))
         self.model = model.to(device).eval()
 
         from lib.utils.schedulers import scheduler_factory
@@ -409,10 +416,7 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
             if not config:
                 continue
             model = _diffusion_unet(config["model"]["unet"])
-            state_dict = remove_module_in_state_dict(
-                get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
-            )
-            model.load_state_dict(state_dict)
+            model.load_state_dict(_load_ema_weights(ckpt))
             self.models[view] = model.to(device).eval()
             for key in ["prediction_type", "num_train_timesteps", "schedule"]:
                 assert (
@@ -715,12 +719,17 @@ class RegressionInferer(torch.nn.Module):
         self.dtype = dtype
 
         if model is None:
-            model = UNet(**config["model"]["unet"])
-
-            state_dict = remove_module_in_state_dict(
-                get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
-            )
-            model.load_state_dict(state_dict, strict=False)  # ignore old time embedding
+            # the checkpoint sets all weights: skip the random initialization (meta device, assign)
+            with torch.device("meta"):
+                model = UNet(**config["model"]["unet"])
+            # strict=False: ignore the time embedding of old checkpoints
+            result = model.load_state_dict(_load_ema_weights(ckpt), strict=False, assign=True)
+            if result.missing_keys:
+                raise RuntimeError(
+                    f"The checkpoint {ckpt} does not fit the model's config.yml; missing weights: "
+                    + ", ".join(result.missing_keys[:5])
+                    + (", ..." if len(result.missing_keys) > 5 else "")
+                )
         self.model = model.to(device).eval()
 
     def forward(self, *args, **kwargs):
