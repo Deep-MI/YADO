@@ -1,21 +1,13 @@
 from __future__ import annotations
 
-import importlib.util
-
-# To install xformers, use pip install xformers==0.0.16rc401
-if importlib.util.find_spec("xformers") is not None:
-    import xformers
-    import xformers.ops
-
-    has_xformers = True
-else:
-    xformers = None
-    has_xformers = False
-
 import torch
 from generative.networks.nets import DiffusionModelUNet
 from torch import nn
+
+from lib.utils.gpu import check_gpu_supported
+
 from .regression_unet_blocks import *
+from .regression_unet_blocks import xformers_import_error
 
 
 class UNet(nn.Module):
@@ -107,15 +99,21 @@ class UNet(nn.Module):
                 "`num_channels`."
             )
 
-        if use_flash_attention and not has_xformers:
-            raise ValueError(
-                "use_flash_attention is True but xformers is not installed."
-            )
-
-        if use_flash_attention is True and not torch.cuda.is_available():
-            raise ValueError(
-                "torch.cuda.is_available() should be True but is False. Flash attention is only available for GPU."
-            )
+        if use_flash_attention:
+            if xformers_import_error is not None:
+                raise ModuleNotFoundError(
+                    "use_flash_attention is set, but xformers' memory_efficient_attention is not available "
+                    f"({type(xformers_import_error).__name__}: {xformers_import_error}).\n"
+                    "Install the locked environment with `uv sync` (see docs/installation.md), or use the "
+                    "plain attention path with the same weights: `python wrapper.py --fallback-flash-attention ...` "
+                    "(elsewhere: set model.unet.use_flash_attention: false in the config)."
+                ) from xformers_import_error
+            if not torch.cuda.is_available():
+                raise RuntimeError(
+                    "use_flash_attention is set, but no CUDA GPU is available (torch.cuda.is_available() is False)."
+                )
+            # xformers runs no Python code before its kernels: an unsupported GPU can abort the process
+            check_gpu_supported()
 
         self.in_channels = in_channels
         self.block_out_channels = num_channels

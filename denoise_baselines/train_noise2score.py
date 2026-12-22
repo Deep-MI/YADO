@@ -23,7 +23,6 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from tqdm import tqdm
 import time
 import argparse
-from torch.cuda.amp import GradScaler, autocast
 from torch.utils.tensorboard import SummaryWriter
 
 from lib.utils.visualization import (
@@ -263,8 +262,8 @@ def main(run_name, config, resume_ckpt=None):
                 if ema_beta == 0 and world_size > 1:
                     eval_model = eval_model.module
 
-                with autocast(
-                    enabled=True, dtype=parse_dtype(config["trainer"]["dtype"])
+                with torch.autocast(
+                    "cuda", enabled=True, dtype=parse_dtype(config["trainer"]["dtype"])
                 ):
                     image_reg = eval_model(
                         val_guidance.to(device),
@@ -373,7 +372,7 @@ def shared_step(model, batch, config, loss_fn, device, total_step, val=False):
         :, config.data.slice_thickness // 2 : config.data.slice_thickness // 2 + 1
     ]  # mu, 1 slice
 
-    with autocast(enabled=True, dtype=dtype):
+    with torch.autocast("cuda", enabled=True, dtype=dtype):
         pred = model(x_noised, class_labels=None)
         loss = loss_fn(pred, -noise_tar)
         if weight is not None:
@@ -384,7 +383,7 @@ def shared_step(model, batch, config, loss_fn, device, total_step, val=False):
         return loss, None, None
 
     # reconstruction
-    with autocast(enabled=True, dtype=dtype):
+    with torch.autocast("cuda", enabled=True, dtype=dtype):
         pred = model(x, class_labels=None)  # pred ~= eps, where x' = x + sigma * eps
     sigma = config.trainer.get("noise2score_val", 0.03)  # expected noise level for val
 

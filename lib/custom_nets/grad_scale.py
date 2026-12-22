@@ -1,6 +1,9 @@
 import torch
-from torch.cuda.amp import GradScaler
-from torch.cuda.amp.grad_scaler import _refresh_per_optimizer_state
+
+try:  # torch >= 2.3: device-generic scaler; torch.cuda.amp.GradScaler is deprecated there
+    from torch.amp.grad_scaler import GradScaler, _refresh_per_optimizer_state
+except ImportError:  # torch 2.2 (published images)
+    from torch.cuda.amp.grad_scaler import GradScaler, _refresh_per_optimizer_state
 import inspect
 import warnings
 from collections import abc, defaultdict

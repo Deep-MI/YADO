@@ -5,7 +5,8 @@ import numpy as np
 from tqdm import tqdm
 import sys
 
-sys.path.append("..")
+# the repo root, so that `lib` resolves from any working directory
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
 from lib.utils.fastsurfer_conform import rescale
 
 

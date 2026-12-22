@@ -17,7 +17,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from tqdm import tqdm
 import time
 import argparse
-from torch.cuda.amp import GradScaler, autocast
+from lib.custom_nets.grad_scale import GradScaler
 from torch.utils.tensorboard import SummaryWriter
 
 from lib.utils.visualization import save_grid, create_val_batch
@@ -83,6 +83,7 @@ def main(run_name, config, resume_ckpt=None):
                     torch.load(
                         resume_ckpt,
                         map_location=device,  # avoid loading on GPU 0 in all DDP ranks
+                        weights_only=True,
                     )
                 )
             ),
@@ -162,7 +163,7 @@ def main(run_name, config, resume_ckpt=None):
             else:
                 weight = 1
 
-            with autocast(enabled=True, dtype=dtype):
+            with torch.autocast("cuda", enabled=True, dtype=dtype):
                 loss = shared_step(
                     images, guidance, weight, model, loss_fn, inferer, config
                 )
@@ -227,7 +228,7 @@ def main(run_name, config, resume_ckpt=None):
                     else:
                         weight = 1
 
-                    with autocast(enabled=True, dtype=dtype):
+                    with torch.autocast("cuda", enabled=True, dtype=dtype):
                         loss = shared_step(
                             images,
                             guidance,

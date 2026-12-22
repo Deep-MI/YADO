@@ -22,7 +22,6 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from tqdm import tqdm
 import time
 import argparse
-from torch.cuda.amp import autocast
 from torch.utils.tensorboard import SummaryWriter
 
 from lib.utils.visualization import (
@@ -267,8 +266,8 @@ def main(run_name, config, resume_ckpt=None):
                 if ema_beta == 0 and world_size > 1:
                     eval_model = eval_model.module
 
-                with autocast(
-                    enabled=True, dtype=parse_dtype(config["trainer"]["dtype"])
+                with torch.autocast(
+                    "cuda", enabled=True, dtype=parse_dtype(config["trainer"]["dtype"])
                 ):
                     image_reg = eval_model(val_guidance.to(device))
 
@@ -365,7 +364,7 @@ def shared_step(model, batch, config, loss_fn, device, epoch=None, val=False):
         with torch.no_grad():
             print0(f"after: {torch.norm(x[:, 2] - y).item()}")
 
-    with autocast(enabled=True, dtype=dtype):
+    with torch.autocast("cuda", enabled=True, dtype=dtype):
         y_hat = model(x)
         y_hat = torch.clamp(y_hat, -10, 10)
         loss = loss_fn(y_hat, y)

@@ -15,7 +15,7 @@ from torch.nn.parallel import DistributedDataParallel as DDP
 from tqdm import tqdm
 import time
 import argparse
-from torch.cuda.amp import GradScaler, autocast
+from lib.custom_nets.grad_scale import GradScaler
 from torch.utils.tensorboard import SummaryWriter
 
 from lib.datasets import create_loaders
@@ -164,7 +164,7 @@ def main(run_name, config, resume_ckpt=None):
             else:
                 weight = 1
 
-            # with autocast(enabled=True, dtype=dtype):
+            # with torch.autocast("cuda", enabled=True, dtype=dtype):
 
             guidance = guidance.to(torch.float32)
             model = model.to(torch.float32)
@@ -218,7 +218,7 @@ def main(run_name, config, resume_ckpt=None):
                     else:
                         weight = 1
 
-                    with autocast(enabled=True, dtype=dtype):
+                    with torch.autocast("cuda", enabled=True, dtype=dtype):
                         pred_tar = model(guidance)
                         loss = loss_fn(pred_tar, images) * weight
                         loss = loss.mean()

@@ -3,7 +3,8 @@ import warnings
 import sys, os
 from omegaconf import OmegaConf
 
-sys.path.append(os.path.realpath(os.path.dirname(os.getcwd())))
+# the repo root, so that `lib` resolves from any working directory
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 import argparse
 import torch

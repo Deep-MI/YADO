@@ -11,7 +11,7 @@ import torch.nn.functional as F
 
 def restore_from_checkpoint(ckpt_path, model, optimizer, scaler, lr_sched):
     rank = dist.get_rank() if dist.is_available() and dist.is_initialized() else 0
-    ckpt = torch.load(ckpt_path, map_location=f"cuda:{rank}")
+    ckpt = torch.load(ckpt_path, map_location=f"cuda:{rank}", weights_only=True)
     if running_in_ddp():
         model.load_state_dict(ckpt["model"])
     else:
