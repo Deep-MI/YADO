@@ -14,8 +14,6 @@ from lib.inference import save_output_volume, RegressionInferer
 from lib.utils.run_utils import merge_cli_config
 from lib.utils.monai_helper import parse_dtype
 
-device = "cuda"
-
 
 def main(
     run_name,
@@ -27,9 +25,11 @@ def main(
     view_agg=False,
     crop=False,
     verbose=True,
+    device="cuda",
 ):
-    """verbose=False skips the dataset and per-subject messages (wrapper.py prints its own)."""
-    dtype = parse_dtype(config.trainer.dtype)
+    """verbose=False skips the dataset and per-subject messages (wrapper.py prints its own).
+
+    device "cuda" predicts in config.trainer.dtype, "cpu" and "mps" (Apple GPU) in float32."""
     if not "/" in ckpt_name:
         ckpt_name = f"ckpt/{ckpt_name}"
     ckpt = os.path.join(run_name, ckpt_name)
@@ -37,6 +37,7 @@ def main(
     inf_model = RegressionInferer(
         config, ckpt=ckpt, device=device, dtype=parse_dtype(config.trainer.dtype)
     )
+    dtype = inf_model.dtype
     slicing_directions = [config.data.get("slicing_direction", "axial")]
     if view_agg:
         if not config.data.get("random_slicing_direction", 0):
@@ -192,6 +193,13 @@ if __name__ == "__main__":
     )
     parser.add_argument("--batch_size", "-b", type=int, default=32, help="Batch size.")
     parser.add_argument(
+        "--device",
+        choices=["cuda", "mps", "cpu"],
+        default="cuda",
+        help="Predict on the NVIDIA GPU (in the dtype), the Apple GPU (mps, float32, untested) or "
+        "the CPU (float32, slow).",
+    )
+    parser.add_argument(
         "configs",
         nargs="*",
         type=str,
@@ -311,4 +319,5 @@ if __name__ == "__main__":
         subject_indices,
         args.check_if_exists,
         args.view_agg,
+        device=args.device,
     )

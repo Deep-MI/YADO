@@ -1,3 +1,4 @@
+import contextlib
 import os
 import warnings
 
@@ -709,6 +710,8 @@ class RegressionInferer(torch.nn.Module):
         device="cuda",
         dtype=torch.float16,
     ):
+        """device "cuda" predicts in `dtype` (autocast); "cpu" and "mps" (Apple GPU) in float32 without
+        autocast and with plain attention."""
         super().__init__()
         self.config = config
         self.guidance_sequences = config.data.guidance_sequences
@@ -716,12 +719,17 @@ class RegressionInferer(torch.nn.Module):
         self.pad_size = config.data.img_size[0]
         self.slc_t = config.data.slice_thickness // 2
         self.device = device
-        self.dtype = dtype
+        # float32 off CUDA: the CPU has no fast float16, and MPS (untested) gets the arithmetic of the
+        # validated CPU path; bfloat16 would be an option, but the model was trained in float16
+        self.dtype = dtype if device == "cuda" else torch.float32
 
         if model is None:
+            unet_config = dict(config["model"]["unet"])
+            if device != "cuda":
+                unet_config["use_flash_attention"] = False  # xformers runs only on CUDA
             # the checkpoint sets all weights: skip the random initialization (meta device, assign)
             with torch.device("meta"):
-                model = UNet(**config["model"]["unet"])
+                model = UNet(**unet_config)
             # strict=False: ignore the time embedding of old checkpoints
             result = model.load_state_dict(_load_ema_weights(ckpt), strict=False, assign=True)
             if result.missing_keys:
@@ -769,7 +777,7 @@ class RegressionInferer(torch.nn.Module):
 
         pred = -torch.ones(
             (d, self.out_channels, self.pad_size, self.pad_size),
-            dtype=torch.float16,
+            dtype=torch.float16 if self.device == "cuda" else torch.float32,
             device="cpu",
         )
 
@@ -786,7 +794,11 @@ class RegressionInferer(torch.nn.Module):
                     )
                 )
             batch = torch.stack(batch, dim=0)
-            with torch.autocast(dtype=self.dtype, device_type=self.device):
+            if self.device == "cuda":
+                autocast = torch.autocast(dtype=self.dtype, device_type=self.device)
+            else:
+                autocast = contextlib.nullcontext()
+            with autocast:
                 y_hat = self.model(batch)
             pred[i : i + y_hat.shape[0]] = y_hat.cpu()
         pred = pred.permute(1, 0, 2, 3)
