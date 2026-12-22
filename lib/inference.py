@@ -9,18 +9,31 @@ from monai.data import MetaTensor
 from tqdm import tqdm
 import nibabel as nib
 
-from generative.networks.schedulers import DDIMScheduler
-from generative.metrics import SSIMMetric
-
+# monai-generative (`train` extra) is imported only where the diffusion (ReN) models and the
+# evaluation use it, so that wrapper.py (RegressionInferer) runs without it.
 
 from lib.custom_nets.concat_inferer import ThickSliceInferer
 from lib.utils.etc import (
     remove_module_in_state_dict,
     get_ema_checkpoint,
 )
-from lib.utils.monai_helper import scheduler_factory
-from generative.networks.nets import DiffusionModelUNet
 from lib.custom_nets.regression import UNet
+from lib.custom_nets.regression_unet_blocks import use_xformers
+
+
+def _diffusion_unet(unet_config):
+    """monai-generative's DiffusionModelUNet for a diffusion (ReN) model config.
+
+    Imported here, not at the top: monai-generative is part of the `train` extra, and
+    generative.networks.nets prints torch.cuda.amp FutureWarnings on import. Its own class, not MONAI's,
+    because the checkpoints use its parameter and weight names (docs/monai-compat.md). Without
+    xformers it uses the plain attention path, as the YADO UNet does (use_xformers).
+    """
+    from generative.networks.nets import DiffusionModelUNet
+
+    unet_config = dict(unet_config)
+    unet_config["use_flash_attention"] = use_xformers(unet_config.get("use_flash_attention", False))
+    return DiffusionModelUNet(**unet_config)
 
 
 def rms_combine(echos):
@@ -158,13 +171,15 @@ class Sr3InferenceModel(torch.nn.Module):
         super().__init__()
         self.config = config
 
-        model = DiffusionModelUNet(**config["model"]["unet"])
+        model = _diffusion_unet(config["model"]["unet"])
 
         state_dict = remove_module_in_state_dict(
             get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
         )
         model.load_state_dict(state_dict)
         self.model = model.to(device).eval()
+
+        from lib.utils.schedulers import scheduler_factory
 
         scheduler = scheduler_factory(config["model"]["train_noise_sched"])
         scheduler.set_timesteps(config["model"]["num_inference_steps"])
@@ -393,7 +408,7 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
         ):
             if not config:
                 continue
-            model = DiffusionModelUNet(**config["model"]["unet"])
+            model = _diffusion_unet(config["model"]["unet"])
             state_dict = remove_module_in_state_dict(
                 get_ema_checkpoint(torch.load(ckpt, map_location="cpu", weights_only=True))
             )
@@ -405,6 +420,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
                     == config.model.train_noise_sched[key]
                 )
             assert self.config.data.slice_thickness == config.data.slice_thickness
+
+        from lib.utils.schedulers import scheduler_factory
 
         scheduler = scheduler_factory(self.config["model"]["train_noise_sched"])
         scheduler.set_timesteps(self.config["model"]["num_inference_steps"])
@@ -432,6 +449,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
         """
         slice-wise parallel translation of a guidance sequence (C D H W)
         """
+        from generative.networks.schedulers import DDIMScheduler
+
         img_size = self.config.data.img_size[0]
 
         guidance = guidance.to(self.device).to(self.dtype)  # C D H W
@@ -667,6 +686,8 @@ class Sr3MultiViewInferenceModel(torch.nn.Module):
                     2 / torch.sqrt(torch.mean((tmp_pred - self.gt_image) ** 2))
                 )
             ).item()
+            from generative.metrics import SSIMMetric
+
             ssim = SSIMMetric(spatial_dims=3)(
                 tmp_pred.unsqueeze(dim=0), self.gt_image.unsqueeze(dim=0)
             ).item()

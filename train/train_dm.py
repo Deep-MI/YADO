@@ -5,7 +5,8 @@ from omegaconf import DictConfig, OmegaConf
 
 sys.path.append(os.path.realpath(os.path.dirname(os.getcwd())))
 
-from lib.utils.monai_helper import parse_dtype, scheduler_factory
+from lib.utils.monai_helper import parse_dtype
+from lib.utils.schedulers import scheduler_factory
 from lib.utils.etc import (
     print0,
     remove_module_in_state_dict,

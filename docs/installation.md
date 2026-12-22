@@ -20,8 +20,9 @@ Extras add optional package groups:
 
 | Extra | Contents | Install |
 |---|---|---|
+| `lowmem` | [xformers](https://github.com/facebookresearch/xformers) and its attention backend `mslk`: memory-efficient attention, mainly for 0.8 mm models and training, see [xformers.md](xformers.md) | `uv sync --extra lowmem` |
 | `registration` | [`neuroreg`](https://github.com/Deep-MI/neuroreg) (`coreg`, `vol2vol`) to register guidance images to the target | `uv sync --extra registration` |
-| `train` | training, baseline and metric packages (`tensorboard`, `ema-pytorch`, `einops`, `SimpleITK`, `pandas`, `lpips`, `torchmetrics`, `torchvision`, `matplotlib`, `opencv-python-headless`) | `uv sync --extra train` |
+| `train` | training, baseline and metric packages (`monai-generative`, `scipy`, `tensorboard`, `ema-pytorch`, `einops`, `SimpleITK`, `pandas`, `lpips`, `torchmetrics`, `torchvision`, `matplotlib`, `opencv-python-headless`), and xformers; also needed for the diffusion (ReN) models | `uv sync --extra train` |
 
 `uv sync` installs exactly what it is asked for and removes everything else, so name all extras you need in one command, e.g. `uv sync --extra train --extra registration`.
 
@@ -42,11 +43,11 @@ The PyTorch index is marked `explicit`, so only the four packages from it (torch
 | Package | Pin | Why |
 |---|---|---|
 | torch | `==2.10.*`, CUDA 12.8 build | The CUDA 12.8 builds of torch 2.8 to 2.10 have kernels for compute capability 7.0 to 12.0. torch 2.7 has none for V100, torch 2.11 and newer drop V100 again. |
-| xformers | `==0.0.36` | Ships no GPU code of its own and calls torch's attention kernels: FlashAttention-2 from compute capability 8.0, the memory-efficient kernel below. Earlier releases lacked kernels for either V100 or Blackwell. |
-| mslk | `==1.0.0` | Attention backend required by xformers 0.0.36, built for torch 2.10. On PyPI, `mslk` is only an empty placeholder. |
-| monai | `>=1.5,<1.6.1` | 1.5 is the first release that works with NumPy 2; 1.6.1 removed `IgniteInfo`, which `monai-generative` imports. |
-| monai-generative | `==0.2.3` | Same code as the git version used by the published images. |
-| scipy | any | Imported by `generative.metrics`, but not declared by `monai-generative`. |
+| xformers | `==0.0.36` (`lowmem`, `train`) | Ships no GPU code of its own and calls torch's attention kernels: FlashAttention-2 from compute capability 8.0, the memory-efficient kernel below. Earlier releases lacked kernels for either V100 or Blackwell. |
+| mslk | `==1.0.0` (`lowmem`, `train`) | Attention backend required by xformers 0.0.36, built for torch 2.10. On PyPI, `mslk` is only an empty placeholder. |
+| monai | `>=1.5,<1.6.1` | 1.5 is the first release that works with NumPy 2; 1.6.1 removed `IgniteInfo`, which `monai-generative` imports. One lock file covers all extras, so the cap applies to the core install too. |
+| monai-generative | `==0.2.3` (`train`) | Same code as the git version used by the published images. MONAI 1.4 took this code over, but with differences that change results or break old checkpoints: [monai-compat.md](monai-compat.md). Used by training, evaluation and the diffusion (ReN) models, not by `wrapper.py`. |
+| scipy | any (`train`) | Imported by `generative.metrics`, but not declared by `monai-generative`. |
 | numpy | `>=2` | |
 | torchvision | `==0.25.*` (`train`) | Matches torch 2.10. |
 | neuroreg | `==0.13.0` (`registration`) | Needs nibabel 5.1 or newer, so it does not work in the published images. |
@@ -65,7 +66,7 @@ A [Docker image](https://hub.docker.com/r/srassmann/dif) and an [Apptainer/Singu
 
 ### Self-built image
 
-The `Dockerfile` installs the locked environment, including the `registration` extra, into `/opt/venv`; the image contains no code and no user. Any uid works with `-u`: a startup hook in the venv (`docker/yado_startup.py`, taken from FastSurfer) names a uid without passwd entry `UNKNOWN`, so `getpass.getuser()` does not fail.
+The `Dockerfile` installs the locked environment, including the `lowmem` and `registration` extras, into `/opt/venv`; it is meant for prediction, so it lacks the `train` extra. The image contains no code and no user. Any uid works with `-u`: a startup hook in the venv (`docker/yado_startup.py`, taken from FastSurfer) names a uid without passwd entry `UNKNOWN`, so `getpass.getuser()` does not fail.
 
 ```bash
 docker build -t yado .
@@ -81,21 +82,14 @@ apptainer exec --nv -B "$PWD" --pwd "$PWD" yado.sif python wrapper.py --help
 
 ## Troubleshooting
 
-### `ModuleNotFoundError: use_flash_attention is set, but xformers' memory_efficient_attention is not available`
-
-xformers, or mslk (its attention backend), is missing or does not fit the installed torch, e.g. after a `pip install` into the environment. The message includes the underlying error. Either restore the locked versions with `uv sync`, or run without xformers: `python wrapper.py --fallback-flash-attention ...`. That flag uses the plain attention path with the same weights; it needs about 3 GB more GPU memory, and the output agrees up to rounding. For training, set `model.unet.use_flash_attention: false` in the config.
-
 ### `RuntimeError: The GPU ... is not supported by the installed torch`
 
-The installed torch has no kernels for this GPU's compute capability, typically the published images (torch 2.2) on a Blackwell GPU. Use the local install or a self-built image. `--fallback-flash-attention` does not help, since all of torch lacks the kernels: without xformers, the prediction fails later with `CUDA error: no kernel image is available for execution on the device`.
+The installed torch has no kernels for this GPU's compute capability, typically the published images (torch 2.2) on a Blackwell GPU. Use the local install or a self-built image. The plain attention path does not help either, since all of torch lacks the kernels: the prediction then fails later with `CUDA error: no kernel image is available for execution on the device`.
 
 ## Known warnings
 
-Predictions print `FutureWarning`s from third-party packages; they are harmless:
+Predictions with `wrapper.py` print no warnings of their own; without xformers, one note says that plain attention is used (see [xformers.md](xformers.md)).
 
-- `monai-generative`: ``torch.cuda.amp.autocast(args...)` is deprecated``
-- `monai`: `Orientationd.__init__:labels: Current default value of argument ... was changed`
-
-The locked environment and the self-built image also print, on every GPU, `WARNING[XFORMERS]: Need to compile C++ extensions to use all fmha features. ... Memory-efficient attention won't be available.` It is harmless: xformers 0.0.36 then uses torch's attention kernels (FlashAttention-2 from compute capability 8.0, the memory-efficient kernel below).
+The training scripts and the renoising diffusion models import `monai-generative`, which prints harmless `FutureWarning`s from its own code: ``torch.cuda.amp.autocast(args...)` is deprecated``.
 
 Container runs can leave `cufile.log` in the working directory, with notices of NVIDIA's cuFile library (`running in compatible mode`). It is harmless and ignored by git.

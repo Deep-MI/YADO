@@ -15,7 +15,8 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
 
 WORKDIR /opt/yado
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --frozen --no-cache --extra registration
+# lowmem: xformers, which saves GPU memory for large inputs (docs/xformers.md)
+RUN uv sync --frozen --no-cache --extra lowmem --extra registration
 
 # Startup hook of every python in the venv: sets USERNAME=UNKNOWN for a uid without passwd entry
 # (docker run -u), where getpass.getuser() fails otherwise (see docker/yado_startup.py). Compiled

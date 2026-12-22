@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import torch
-from generative.networks.nets import DiffusionModelUNet
 from torch import nn
 
 from lib.utils.gpu import check_gpu_supported
 
 from .regression_unet_blocks import *
-from .regression_unet_blocks import xformers_import_error
+from .regression_unet_blocks import use_xformers
 
 
 class UNet(nn.Module):
@@ -99,15 +98,9 @@ class UNet(nn.Module):
                 "`num_channels`."
             )
 
+        # xformers if requested and installed; otherwise the plain attention path (same weights)
+        use_flash_attention = use_xformers(use_flash_attention)
         if use_flash_attention:
-            if xformers_import_error is not None:
-                raise ModuleNotFoundError(
-                    "use_flash_attention is set, but xformers' memory_efficient_attention is not available "
-                    f"({type(xformers_import_error).__name__}: {xformers_import_error}).\n"
-                    "Install the locked environment with `uv sync` (see docs/installation.md), or use the "
-                    "plain attention path with the same weights: `python wrapper.py --fallback-flash-attention ...` "
-                    "(elsewhere: set model.unet.use_flash_attention: false in the config)."
-                ) from xformers_import_error
             if not torch.cuda.is_available():
                 raise RuntimeError(
                     "use_flash_attention is set, but no CUDA GPU is available (torch.cuda.is_available() is False)."

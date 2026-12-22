@@ -31,7 +31,9 @@
 
 from __future__ import annotations
 
+import logging
 import math
+import sys
 from collections.abc import Sequence
 
 import torch
@@ -41,9 +43,26 @@ from monai.networks.layers.factories import Pool
 from monai.utils import ensure_tuple_rep
 from torch import nn
 
-# xformers' memory_efficient_attention, if usable. With xformers 0.0.36, the name is only available
-# if its attention backend mslk imports (AttributeError with install hints otherwise), so look it
-# up here, not at first use. `from xformers.ops import ...` would replace that message.
+
+class _NoMissingExtensionNotice(logging.Filter):
+    """Drop xformers'/mslk's notice that their own C++ attention extension is missing.
+
+    The xformers 0.0.36 and mslk 1.0.0 wheels do not ship it; xformers then uses torch's attention
+    kernels, so the notice's "Memory-efficient attention won't be available" does not apply.
+    An unusable xformers is still reported, by the note of use_xformers.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "Need to compile C++ extensions" not in record.getMessage()
+
+
+for _name in ("xformers", "mslk_fmha"):  # the loggers of the notice (set before the import)
+    logging.getLogger(_name).addFilter(_NoMissingExtensionNotice())
+
+# xformers' memory_efficient_attention, if installed (extras `lowmem`, `train`) and usable. With
+# xformers 0.0.36, the name is only available if its attention backend mslk imports (AttributeError
+# with install hints otherwise), so look it up here, not at first use. `from xformers.ops import ...`
+# would replace that message.
 try:
     import xformers.ops
 
@@ -52,6 +71,33 @@ try:
 except (ImportError, AttributeError) as error:
     memory_efficient_attention = None
     xformers_import_error = error
+
+_fallback_noted = False
+
+
+def use_xformers(requested: bool) -> bool:
+    """Whether attention runs on xformers: if requested (use_flash_attention) and xformers is usable.
+
+    Otherwise the models use their plain attention path with the same weights. Its results agree up
+    to rounding, but large inputs need more GPU memory (0.8 mm models: about 9 instead of 6 GB);
+    the first fallback in a process prints a one-line note.
+    """
+    global _fallback_noted
+    if not requested or xformers_import_error is None:
+        return requested
+    if not _fallback_noted:
+        _fallback_noted = True
+        error = xformers_import_error
+        if isinstance(error, ModuleNotFoundError) and error.name in ("xformers", "xformers.ops"):
+            state = "not installed"
+        else:  # installed, but its attention backend fails (e.g. mslk missing)
+            state = f"not usable ({str(error).splitlines()[0]})"
+        print(
+            f"Note: xformers is {state}, defaulting to plain attention (more GPU memory for large inputs; "
+            "`uv sync --extra lowmem`), see docs/xformers.md",
+            file=sys.stderr,
+        )
+    return False
 
 
 def zero_module(module: nn.Module) -> nn.Module:

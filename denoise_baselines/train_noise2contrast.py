@@ -2,7 +2,8 @@ import sys, os
 
 from omegaconf import DictConfig, OmegaConf
 
-from lib.utils.monai_helper import parse_dtype, scheduler_factory
+from lib.utils.monai_helper import parse_dtype
+from lib.utils.schedulers import scheduler_factory
 import lib.utils.etc
 from lib.utils.etc import (
     print0,
