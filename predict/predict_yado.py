@@ -119,6 +119,9 @@ def main(
 
             pred = inf_model(guidance)
 
+            if int(os.getenv("Ner2N_cor", 0)) == 1:
+                pred = 2 * pred - guidance
+
             # permute back to original orientation
             if slicing_direction == "coronal":
                 pred = pred.permute(0, 2, 1, 3)
